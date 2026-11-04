@@ -110,3 +110,35 @@ export const MARCOS_ORTODONTIA = {
   manutencao: { sigtap: '0307040127', rotulo: 'Manutenção/conserto de aparelho' },
   moldagem: { sigtap: '0307040178', rotulo: 'Moldagem ortodôntica' },
 };
+
+/*
+ * Root-canal milestones (SIGTAP 03.07.02 — tratamento endodôntico), checked
+ * on the Jun–Sep/2026 exports. "Fechar o canal" = the complete endodontic
+ * treatment / retreatment code, billed when the canal is filled (obturação).
+ */
+export const MARCOS_ENDODONTIA = {
+  abertura: { rotulo: 'Abertura (acesso à polpa / pulpotomia)', sigtap: ['0307020010', '0307020070'] },
+  curativo: { rotulo: 'Curativo de demora', sigtap: ['0307020029'] },
+  conclusao: { rotulo: 'Tratamento endodôntico (canal fechado)', sigtap: ['0307020045', '0307020053', '0307020061'] },
+  retratamento: { rotulo: 'Retratamento endodôntico (canal fechado)', sigtap: ['0307020088', '0307020096', '0307020100'] },
+};
+
+/** SIGTAP subgroup 03.07.01 (dentística): restorations and pulp capping — what "closes" the tooth there. */
+export const PREFIXO_SIGTAP_DENTISTICA = '030701';
+
+const SIGTAP_MARCO_ENDO = new Map(
+  Object.entries(MARCOS_ENDODONTIA).flatMap(([marco, m]) => m.sigtap.map((s) => [s, marco]))
+);
+
+/** Endo milestone of one procedure: 'abertura' | 'curativo' | 'conclusao' | 'retratamento' | null. */
+export function marcoEndodontia(codigoUnificado, descricao = '') {
+  const porCodigo = SIGTAP_MARCO_ENDO.get(codigoUnificado ?? '');
+  if (porCodigo) return porCodigo;
+  // Fallback for codes not seen yet (e.g. a new internal code for the same SIGTAP family).
+  const texto = normalizarTexto(descricao);
+  if (texto.includes('retratamento endodont')) return 'retratamento';
+  if (texto.includes('tratamento endodont') || texto.includes('obturacao')) return 'conclusao';
+  if (texto.includes('acesso a polpa') || texto.includes('pulpotomia')) return 'abertura';
+  if (texto.includes('curativo de demora')) return 'curativo';
+  return null;
+}

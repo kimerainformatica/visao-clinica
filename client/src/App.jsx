@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { Upload, Settings, Menu, Smile, LogOut, UserCog, Stethoscope } from 'lucide-react';
+import { Upload, Settings, Menu, Smile, LogOut, UserCog, Stethoscope, GitMerge } from 'lucide-react';
 import EspecialidadeLayout from './pages/especialidade/EspecialidadeLayout.jsx';
+import VerificacaoEndoLayout from './pages/verificacao-endo/VerificacaoEndoLayout.jsx';
 import Importacao from './pages/Importacao.jsx';
 import Configuracoes from './pages/Configuracoes.jsx';
 import Usuarios from './pages/Usuarios.jsx';
@@ -34,7 +35,11 @@ export default function App() {
     ...(admin ? [{ to: '/usuarios', label: 'Usuários', icon: UserCog }] : []),
     { to: '/configuracoes', label: 'Configurações', icon: Settings },
   ];
-  const paginaAtual = [...visiveis.map((e) => ({ to: `/e/${e.slug}`, label: e.nome })), ...links].find((l) => location.pathname.startsWith(l.to));
+  // Cross-specialty checks follow the same access rule as the specialties they read.
+  const verificacoes = admin || visiveis.some((e) => e.slug === 'endodontia')
+    ? [{ to: '/verificacoes/endo-dentistica', label: 'Endo × Dentística', icon: GitMerge }]
+    : [];
+  const paginaAtual = [...visiveis.map((e) => ({ to: `/e/${e.slug}`, label: e.nome })), ...verificacoes, ...links].find((l) => location.pathname.startsWith(l.to));
 
   return (
     <div className="app-shell">
@@ -59,6 +64,12 @@ export default function App() {
               </NavLink>
             );
           })}
+          {verificacoes.length > 0 && <div className="nav-grupo">Verificações</div>}
+          {verificacoes.map((l) => (
+            <NavLink key={l.to} to={l.to} className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
+              <l.icon size={16} /> {l.label}
+            </NavLink>
+          ))}
           <div className="nav-grupo">Sistema</div>
           {links.map((l) => (
             <NavLink key={l.to} to={l.to} className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}>
@@ -88,6 +99,7 @@ export default function App() {
           {especialidades && (
             <Routes>
               <Route path="/e/:slug/*" element={<EspecialidadeLayout />} />
+              {verificacoes.length > 0 && <Route path="/verificacoes/endo-dentistica/*" element={<VerificacaoEndoLayout />} />}
               <Route path="/importar" element={<Importacao />} />
               {admin && <Route path="/usuarios" element={<Usuarios />} />}
               <Route path="/configuracoes" element={<Configuracoes onEspecialidadesAlteradas={carregarEspecialidades} />} />

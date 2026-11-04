@@ -13,6 +13,7 @@ import importacoesRouter from './routes/importacoes.js';
 import procedimentosRouter from './routes/procedimentos.js';
 import configuracoesRouter from './routes/configuracoes.js';
 import usuariosRouter from './routes/usuarios.js';
+import verificacoesRouter from './routes/verificacoes.js';
 import { requireAuth, limparSessoesExpiradas } from './middleware/requireAuth.js';
 import { requireAdmin } from './middleware/requireAdmin.js';
 import { tratarErros, rotaNaoEncontrada } from './middleware/errors.js';
@@ -41,6 +42,7 @@ app.use('/api/importacoes', requireAuth, importacoesRouter);
 app.use('/api/procedimentos', requireAuth, procedimentosRouter);
 app.use('/api/configuracoes', requireAuth, configuracoesRouter);
 app.use('/api/usuarios', requireAuth, requireAdmin, usuariosRouter);
+app.use('/api/verificacoes', requireAuth, verificacoesRouter);
 app.all('/api/*', rotaNaoEncontrada);
 
 // Serve the built React app when present (production / clinic-server mode)

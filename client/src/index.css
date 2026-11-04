@@ -790,6 +790,207 @@ dl.definicoes dd { margin: 2px 0 0; font-size: 13px; color: var(--text-secondary
   .barra-inline { width: 110px; }
 }
 .stat-tile.clickable { align-items: stretch; justify-content: flex-start; }
+
+/* ---------- Verificação Endo × Dentística ---------- */
+.regras-endo ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 6px; }
+.check-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); align-self: flex-end; padding-bottom: 8px; cursor: pointer; }
+.check-inline input { width: auto; margin: 0; }
+.texto-critico { color: var(--critical); }
+
+.alerta-endo {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 16px; border-radius: var(--radius);
+  background: rgba(208, 59, 59, 0.08); border: 1px solid rgba(208, 59, 59, 0.35); font-size: 13px;
+}
+.alerta-endo > svg { color: var(--critical); flex-shrink: 0; }
+.alerta-endo > div { flex: 1; min-width: 0; }
+.alerta-endo button { flex-shrink: 0; }
+
+.fluxo-barra { display: flex; gap: 2px; height: 10px; margin: 12px 0 14px; }
+.fluxo-barra i { display: block; min-width: 2px; }
+.fluxo-barra i:first-child { border-radius: 4px 0 0 4px; }
+.fluxo-barra i:last-child { border-radius: 0 4px 4px 0; }
+.fluxo { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: start; }
+.fluxo-origem {
+  display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: var(--radius-sm); background: var(--page);
+  border: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); position: relative;
+}
+.fluxo-origem::after { content: '→'; position: absolute; right: -14px; top: 22px; color: var(--text-muted); font-size: 14px; }
+.fluxo-destinos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.fluxo-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fluxo-num { font-size: 22px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.fluxo-num small { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.fluxo-box {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; text-align: left; font: inherit;
+  background: var(--page); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
+}
+.fluxo-box:hover { border-color: var(--series-blue); filter: none; }
+.fluxo-cab { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+.fluxo-cab i, .chips-resultado i, .tag.resultado-endo i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
+.fluxo-sub {
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px; font: inherit; font-size: 12px; text-align: left;
+  background: transparent; color: var(--text-secondary); border: 1px dashed var(--border); border-radius: var(--radius-sm); cursor: pointer;
+}
+.fluxo-sub b { margin-left: auto; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.fluxo-sub:hover { background: var(--gridline); filter: none; }
+.fluxo-sub.estatico { cursor: default; border-style: solid; border-color: transparent; color: var(--text-muted); }
+.fluxo-sub.estatico:hover { background: transparent; }
+.fluxo-sub.alvo { color: var(--critical); border-color: rgba(208, 59, 59, 0.45); border-style: solid; }
+.fluxo-sub.alvo b { color: var(--critical); }
+
+.hbarras { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.hbarra {
+  position: relative; display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: center; padding: 6px 8px;
+  background: transparent; color: inherit; border: none; border-radius: var(--radius-sm); text-align: left; font: inherit; cursor: pointer;
+}
+.hbarra.estatica { cursor: default; }
+.hbarra:hover, .hbarra.hover { background: var(--series-blue-wash); filter: none; }
+.hbarra:active { transform: none; }
+.hbarra-rotulo { font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; }
+.hbarra-rotulo small { color: var(--text-muted); font-size: 10.5px; }
+.hbarra-trilho { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hbarra-trilho b { font-size: 12px; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.hbarra-pilha { display: flex; gap: 2px; height: 14px; min-width: 2px; }
+.hbarra-pilha i { display: block; min-width: 2px; }
+.hbarra-pilha i:last-child { border-radius: 0 4px 4px 0; }
+.hbarra-tooltip { left: 130px; transform: none; bottom: calc(100% - 2px); }
+
+.barra-mini { display: inline-flex; gap: 2px; width: 140px; height: 8px; vertical-align: middle; }
+.barra-mini i { display: block; min-width: 2px; }
+.barra-mini i:last-child { border-radius: 0 4px 4px 0; }
+
+.histo { margin-top: 10px; }
+.histo-area { display: flex; align-items: flex-end; gap: 4%; height: 170px; padding: 0 2%; border-bottom: 1px solid var(--text-muted); }
+.histo-col { position: relative; flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-radius: 4px 4px 0 0; }
+.histo-col.hover { background: var(--series-blue-wash); }
+.histo-barra { display: block; width: 70%; min-height: 2px; border-radius: 4px 4px 0 0; }
+.histo-rotulos { display: flex; gap: 4%; padding: 6px 2% 0; }
+.histo-rotulos span { flex: 1; text-align: center; font-size: 11.5px; color: var(--text-secondary); }
+.histo-eixo { font-size: 11px; text-align: center; margin-top: 4px; }
+
+.chips-resultado { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chips-resultado .chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 12px; font-weight: 500; cursor: pointer;
+  background: var(--page); color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px;
+}
+.chips-resultado .chip b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.chips-resultado .chip:hover { border-color: var(--series-blue); filter: none; }
+.chips-resultado .chip.active { border-color: var(--series-blue); background: var(--series-blue-wash); color: var(--text-primary); }
+.chips-resultado .chip.alvo { color: var(--critical); }
+.chips-resultado .chip.alvo b { color: var(--critical); }
+.chips-resultado .chip.alvo.active { border-color: var(--critical); background: rgba(208, 59, 59, 0.1); }
+
+.esp-chip { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text-secondary); background: var(--page); }
+.esp-chip.endodontia { border-color: var(--series-blue); }
+.esp-chip.dentistica { border-color: var(--series-orange); }
+.tag.marco-abertura { background: var(--series-blue-wash); color: var(--text-primary); }
+.tag.marco-conclusao, .tag.marco-retratamento { background: rgba(12, 163, 12, 0.12); color: var(--good); }
+.tag.marco-fechamento_dentistica { background: rgba(235, 104, 52, 0.14); color: var(--text-primary); }
+
+.drawer-largo { width: 640px; }
+.episodio-card { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 12px; background: var(--page); }
+.episodio-card.alvo { border-color: rgba(208, 59, 59, 0.5); }
+.episodio-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.passos { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+.passo-seta { color: var(--text-muted); align-self: center; flex-shrink: 0; }
+.passo { flex: 1; min-width: 110px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
+.passo.bom { border-color: rgba(12, 163, 12, 0.5); }
+.passo.critico { border-color: rgba(208, 59, 59, 0.55); }
+.passo.aviso { border-color: rgba(250, 178, 25, 0.6); }
+.passo-titulo { font-weight: 600; color: var(--text-primary); }
+.passo-data { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.passo-quem { color: var(--text-secondary); }
+.passo-detalhe { color: var(--text-muted); font-size: 11px; margin-top: 2px; }
+.aviso-texto { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 12px; color: var(--warning-ink); }
+
+/* Global filters of the Endo × Dentística screen: one compact row, pinned on desktop. */
+.filtros-endo {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 14px; margin-bottom: 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+.filtros-endo-grupo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.filtros-endo-rotulo { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+.filtros-endo .segmented button { padding: 5px 10px; font-size: 12.5px; }
+.filtros-endo .check-inline { align-self: center; padding-bottom: 0; font-size: 12.5px; }
+@media (min-width: 861px) {
+  .filtros-endo { position: sticky; top: 8px; z-index: 20; }
+}
+.segmented-sm button { padding: 5px 10px; font-size: 12px; }
+.segmented button svg { vertical-align: -2px; margin-right: 4px; }
+
+/* Dentist ranking on one metric with the clinic reference line. */
+.cmp { display: flex; flex-direction: column; margin-top: 8px; }
+.cmp-linha {
+  display: grid; grid-template-columns: minmax(120px, 190px) 1fr 104px; gap: 12px; align-items: center; padding: 5px 8px;
+  background: transparent; color: inherit; border: none; border-radius: var(--radius-sm); font: inherit; text-align: left; cursor: pointer;
+}
+.cmp-linha:hover { background: var(--series-blue-wash); filter: none; }
+.cmp-linha:active { transform: none; }
+.cmp-linha.ativo { background: var(--series-blue-wash); box-shadow: inset 3px 0 0 var(--series-blue); }
+.cmp-linha.recuado .cmp-barra { opacity: 0.4; }
+.cmp-cabecalho { cursor: default; padding-top: 0; padding-bottom: 0; height: 18px; }
+.cmp-cabecalho:hover { background: transparent; }
+.cmp-nome { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.cmp-pos { width: 18px; flex-shrink: 0; font-size: 11px; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.cmp-nome-texto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-linha.ativo .cmp-nome-texto { font-weight: 600; }
+.cmp-trilho { position: relative; height: 16px; display: flex; align-items: center; }
+.cmp-barra { display: block; height: 12px; background: var(--series-blue); border-radius: 0 4px 4px 0; min-width: 2px; }
+.cmp-ref { position: absolute; top: -5px; bottom: -5px; width: 0; border-left: 2px dashed var(--text-secondary); }
+.cmp-ref-rotulo { position: absolute; bottom: 0; transform: translateX(-50%); font-size: 10.5px; color: var(--text-secondary); white-space: nowrap; }
+.cmp-valor { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.cmp-valor b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cmp-valor small { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; }
+.cmp-poucos { color: var(--warning-ink) !important; display: inline-flex; align-items: center; gap: 3px; }
+
+.dist-legenda { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 12.5px; color: var(--text-secondary); }
+.dist-legenda span { display: inline-flex; align-items: baseline; gap: 6px; }
+.dist-legenda i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; align-self: center; }
+.dist-legenda b { color: var(--text-primary); font-size: 14px; font-variant-numeric: tabular-nums; }
+.dist-legenda small { color: var(--text-muted); }
+
+.dentista-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.dentista-ficha-head {
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap;
+  margin: 26px 0 14px; padding-bottom: 12px; border-bottom: 2px solid var(--series-blue);
+}
+.dentista-ficha-head h3 { font-size: 19px; }
+
+table.matriz th, table.matriz td { white-space: nowrap; }
+table.matriz th.num { text-transform: none; letter-spacing: 0; }
+.matriz-celula { text-align: center !important; min-width: 70px; }
+.matriz-celula b { display: block; font-size: 13px; color: var(--text-primary); }
+.matriz-celula small { display: block; font-size: 10px; color: var(--critical); font-weight: 600; }
+table.matriz tr.destaque td:first-child, table.matriz th.destaque, table.matriz td.destaque { box-shadow: inset 0 0 0 2px var(--series-blue); }
+table.matriz tr.matriz-total td { border-top: 2px solid var(--border); }
+.link-btn { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.link-btn:hover { color: var(--series-blue); text-decoration: underline; filter: none; }
+
+.filtros-ativos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.filtros-ativos .chip { gap: 6px; cursor: pointer; font-size: 12px; padding: 4px 10px; border: 1px solid var(--series-blue); color: var(--text-primary); }
+.tabela-pacientes .cell-sub a { color: var(--series-blue); text-decoration: none; }
+.tabela-pacientes .cell-sub svg { vertical-align: -1px; }
+.tabela-pacientes tr.linha-alvo td:first-child { box-shadow: inset 3px 0 0 var(--critical); }
+.pac-dots { display: inline-flex; gap: 4px; vertical-align: middle; margin-right: 4px; padding: 2px; }
+.pac-dots i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.pac-dots i.alvo { outline: 2px solid var(--critical); outline-offset: 1px; }
+.nowrap { white-space: nowrap; }
+.tag.resultado-endo i { width: 8px; height: 8px; border-radius: 2px; }
+
+@media (max-width: 1100px) {
+  .fluxo { grid-template-columns: 1fr; }
+  .fluxo-origem::after { display: none; }
+  .fluxo-destinos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .fluxo-destinos { grid-template-columns: 1fr; }
+  .hbarra { grid-template-columns: 70px 1fr; }
+  .hbarra-tooltip { left: 8px; }
+  .alerta-endo { flex-direction: column; align-items: flex-start; }
+  .cmp-linha { grid-template-columns: 96px 1fr 70px; gap: 8px; padding: 5px 4px; }
+  .cmp-pos { display: none; }
+  .segmented-sm, .dentista-topo .segmented { width: 100%; }
+  .dentista-topo .segmented button { flex: 1; }
+}
 @media (max-width: 600px) {
   .stat-grid, .stat-grid.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .stat-tile { padding: 12px 14px; }

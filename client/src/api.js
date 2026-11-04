@@ -74,6 +74,14 @@ export const api = {
     listar: (params) => request(`/procedimentos${qs(params)}`),
     atualizar: (codigo, data) => request(`/procedimentos/${codigo}`, json('PUT', data)),
   },
+  verificacoes: {
+    endoPainel: (params) => request(`/verificacoes/endo-dentistica/painel${qs(params)}`),
+    endoEpisodios: (params) => request(`/verificacoes/endo-dentistica/episodios${qs(params)}`),
+    urlExportacaoEndo: (params) => `${BASE}/verificacoes/endo-dentistica/episodios${qs({ ...params, formato: 'csv' })}`,
+    endoPacientes: (params) => request(`/verificacoes/endo-dentistica/pacientes${qs(params)}`),
+    urlExportacaoPacientesEndo: (params) => `${BASE}/verificacoes/endo-dentistica/pacientes${qs({ ...params, formato: 'csv' })}`,
+    endoPaciente: (id, params) => request(`/verificacoes/endo-dentistica/pacientes/${id}${qs(params)}`),
+  },
   configuracoes: {
     obter: (escopo) => request(`/configuracoes${qs({ escopo })}`),
     atualizar: (escopo, data) => request(`/configuracoes${qs({ escopo })}`, json('PUT', data)),

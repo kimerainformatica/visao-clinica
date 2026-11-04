@@ -39,6 +39,7 @@ DB_PORT=3306
 DB_USER=dashboard
 DB_PASSWORD=...
 DB_NAME=dashboard_sisreg
+PORT=3001          # opcional; porta do sistema
 ```
 
 O sistema cria as tabelas sozinho na primeira subida (`schema_migracoes`). A senha do
@@ -94,6 +95,36 @@ Texto completo no botão **"Como calculamos"** de cada especialidade.
 - **Acompanhamento da equipe** (no painel do paciente): situação do tratamento e
   observações; concluído/abandonou/transferido tira o paciente dos alertas. É o único
   dado editável — o resto vem do SISREG.
+
+## Verificação Endo × Dentística
+
+Menu *Verificações → Endo × Dentística*, para administradores ou quando a Endodontia está liberada. A verificação
+cruza os pacientes da Endodontia com a Dentística e mostra o caminho de cada canal, da abertura ao fechamento, com
+dentista, procedimentos e datas.
+
+- **Alvo:** o paciente não fechou o canal na Endo e foi à Dentística restaurar dentro do prazo (padrão 90 dias, ajustável
+  para 30, 60 ou 120), sem voltar à Endo.
+- **Marcos da Endo:** vêm do código SIGTAP.
+  - abertura: `0307020010` e `0307020070`
+  - curativo: `0307020029`
+  - conclusão: `0307020045`, `053` e `061`
+  - retratamento: `0307020088`, `096` e `100`
+- **Fechamento na Dentística:** restaurações e capeamentos (SIGTAP `030701…`).
+- **Abas:**
+  - **Visão geral:** indicadores, fluxo e gráficos por mês.
+  - **Por dentista:** ranking, ficha de cada dentista e cruzamento Endo × Dentística.
+  - **Pacientes:** fila de ação com o caminho completo de cada paciente.
+- **Taxas:** contam só os episódios já decididos, sem os que ainda estão em andamento. Todas as listas exportam CSV.
+- **Código:** a regra fica em `server/src/services/verificacaoEndo.js`, e os testes em
+  `server/test/verificacaoEndo.test.js`.
+
+## Recursos de servidor
+
+Processador, memória, threads, disco e rede medidos com os dados reais, e o servidor necessário:
+[docs/RECURSOS-SERVIDOR.md](docs/RECURSOS-SERVIDOR.md). Em resumo:
+
+- 1 a 2 vCPU, 2 GB de RAM e 20 GB de SSD.
+- O pico de uso é a importação de um CSV mensal: ≈ 2 s de CPU e 426 MB de RAM no Node.
 
 ## Testes
 
