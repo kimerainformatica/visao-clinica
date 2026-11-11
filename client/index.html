@@ -3,7 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KIMERA SYSTEM — Gestão Clínica</title>
+    <meta name="theme-color" content="#0b3d44" />
+    <title>Visão Clínica · Instituto ACQUA</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // Apply the saved theme before the first paint (no light flash in dark mode).
+      try {
+        var t = localStorage.getItem('kimera-tema');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,6 +1,6 @@
 # Consumo de recursos e servidor necessário
 
-Quanto o Dashboard SISREG usa de processador, memória, threads, disco e rede, e qual servidor ele precisa para rodar.
+Quanto o Visão Clínica usa de processador, memória, threads, disco e rede, e qual servidor ele precisa para rodar.
 Todos os números foram **medidos** em 04/11/2026 com os dados reais da clínica.
 
 ## Resumo

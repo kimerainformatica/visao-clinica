@@ -4,6 +4,8 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 import { AuthProvider } from './components/AuthContext.jsx';
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/sora';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(

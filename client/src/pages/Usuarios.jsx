@@ -130,7 +130,7 @@ export default function Usuarios() {
                   <tr key={u.id}>
                     <td>{u.usuario}</td>
                     <td>{u.nome || '—'}</td>
-                    <td>{u.papel === 'admin' && <ShieldCheck size={13} style={{ verticalAlign: -2, marginRight: 4, color: 'var(--series-blue)' }} />}{PAPEL_LABEL[u.papel] ?? u.papel}</td>
+                    <td>{u.papel === 'admin' && <ShieldCheck size={13} style={{ verticalAlign: -2, marginRight: 4, color: 'var(--accent)' }} />}{PAPEL_LABEL[u.papel] ?? u.papel}</td>
                     <td>{u.ativo ? 'Ativo' : 'Inativo'}</td>
                     <td>
                       <div className="col-actions">

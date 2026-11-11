@@ -1,16 +1,22 @@
-# Dashboard SISREG — Especialidades Odontológicas (UEO Sorrir)
+# Visão Clínica · Instituto ACQUA
 
-Painel para acompanhar os agendamentos do **SISREG** por especialidade:
+Painel para acompanhar os agendamentos do **SISREG** por especialidade odontológica (UEO Sorrir):
 comparecimentos, **faltas**, pacientes sem retorno e procedimentos realizados.
 Todas as especialidades do arquivo são importadas e guardadas; a interface libera
 uma de cada vez — hoje, **Ortodontia**. Roda em um computador da clínica e é
 acessado pelos demais na **rede local**.
 
+O visual segue a identidade do Instituto ACQUA, a mesma do Planner de Ofícios:
+- **Logo:** o logotipo da ACQUA.
+- **Cores:** menu verde-petróleo e destaques verde-água.
+- **Fontes:** Sora e Plus Jakarta Sans, embutidas, sem depender de internet.
+- **Tema:** claro, escuro ou automático.
+
 ## Stack
 
 - **Banco:** MySQL 8.4 (versão ZIP em `%USERPROFILE%\MySQL`, porta 3306, só aceita conexões do próprio computador)
 - **Backend:** Node.js 22.5+ + Express + `mysql2` — `server/`
-- **Frontend:** React + Vite + `lucide-react` — `client/`
+- **Frontend:** React + Vite + `lucide-react` — `client/` (logo em `client/src/assets/`, cores em `client/src/index.css`)
 - Versão anterior (SQLite, cadastro manual): `backup/versao-sqlite-2026-10-15.tar.gz`
 
 ## Ligar o sistema

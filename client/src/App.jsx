@@ -8,9 +8,16 @@ import Configuracoes from './pages/Configuracoes.jsx';
 import Usuarios from './pages/Usuarios.jsx';
 import Login from './pages/Login.jsx';
 import { useAuth } from './components/AuthContext.jsx';
+import TemaSeletor from './components/TemaSeletor.jsx';
+import logo from './assets/acqua-logo.svg';
 import { api } from './api.js';
 
 const ICONE_ESPECIALIDADE = { ortodontia: Smile };
+
+function iniciais(nome) {
+  const partes = String(nome).trim().split(/[\s._-]+/).filter(Boolean);
+  return ((partes[0]?.[0] ?? '') + (partes.length > 1 ? partes[partes.length - 1][0] : partes[0]?.[1] ?? '')).toUpperCase();
+}
 
 export default function App() {
   const { usuario, carregando, logout } = useAuth();
@@ -46,13 +53,10 @@ export default function App() {
       <div className={`sidebar-backdrop${menuAberto ? ' open' : ''}`} onClick={() => setMenuAberto(false)} />
 
       <aside className={`sidebar${menuAberto ? ' open' : ''}`}>
-        <div className="brand">
-          <div className="brand-mark"><Smile size={18} /></div>
-          <h1>
-            KIMERA SYSTEM
-            <small>Gestão Clínica · SISREG</small>
-          </h1>
-        </div>
+        <NavLink to="/" className="brand" aria-label="Visão Clínica · Instituto ACQUA, ir para o início">
+          <img src={logo} alt="Instituto ACQUA" className="brand-logo" />
+          <span className="brand-sistema">Visão Clínica</span>
+        </NavLink>
         <nav>
           <div className="nav-grupo">Especialidades</div>
           {especialidades && visiveis.length === 0 && <div className="nav-vazio">Nenhuma liberada{admin ? ' — veja Configurações' : ''}</div>}
@@ -78,10 +82,15 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-footer">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span title={usuario.usuario}>{usuario.nome || usuario.usuario}</span>
+          <TemaSeletor />
+          <div className="usuario-box">
+            <div className="avatar" aria-hidden="true">{iniciais(usuario.nome || usuario.usuario)}</div>
+            <div className="usuario-info" title={usuario.usuario}>
+              <b>{usuario.nome || usuario.usuario}</b>
+              <small>{admin ? 'Administrador' : 'Usuário'}</small>
+            </div>
             <button className="ghost icon-btn" onClick={logout} aria-label="Sair" title="Sair">
-              <LogOut size={14} />
+              <LogOut size={15} />
             </button>
           </div>
         </div>
@@ -92,7 +101,8 @@ export default function App() {
           <button className="icon-btn ghost" onClick={() => setMenuAberto(true)} aria-label="Abrir menu">
             <Menu size={18} />
           </button>
-          <strong>{paginaAtual?.label ?? 'KIMERA SYSTEM'}</strong>
+          <div className="brand-mark" aria-hidden="true"><img src="/favicon.svg" alt="" /></div>
+          <strong>{paginaAtual?.label ?? 'Visão Clínica'}</strong>
         </div>
 
         <main className="main">
