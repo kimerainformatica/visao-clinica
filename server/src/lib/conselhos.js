@@ -20,6 +20,32 @@ export const UFS = [
   'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO',
 ];
 
+/**
+ * Councils a position requires: whoever holds it informs the registration
+ * at login before using the system. Dentists and ASB register in the CRO,
+ * nurses in the COREN (the quality coordination is held by a nurse too);
+ * the technical and clinical directors pick theirs. Positions left out
+ * (administrative, IT, front desk…) do not need one.
+ */
+export function conselhosExigidos(cargo) {
+  if (!cargo) return null;
+  if (cargo.startsWith('dentista_') || cargo === 'auxiliar_bucal') return ['CRO'];
+  if (cargo.startsWith('enfermeira_') || cargo === 'coordenacao_qualidade') return ['COREN'];
+  if (cargo === 'direcao_tecnica' || cargo === 'direcao_clinica') return ['CRO', 'CRM', 'COREN'];
+  return null;
+}
+
+/**
+ * What the login asks of a user whose position requires a council and who
+ * has no valid registration in one of them yet; null when nothing is missing.
+ */
+export function conselhoPendente(u) {
+  const exigidos = conselhosExigidos(u?.cargo);
+  if (!exigidos) return null;
+  if (u.conselho_numero && u.conselho_uf && exigidos.includes(u.conselho)) return null;
+  return { conselhos: CONSELHOS.filter((c) => exigidos.includes(c.valor)), ufs: UFS };
+}
+
 /** "CRO-SP 12345", or null when the user has no registration. */
 export function registroDoConselho(u) {
   if (!u?.conselho || !u?.conselho_numero) return null;

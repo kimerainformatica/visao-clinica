@@ -18,7 +18,7 @@ const PAPEL_LABEL = { admin: 'Master', equipe: 'Equipe' };
 const MODULOS = [
   { campo: 'acesso_clinica', label: 'Visão Clínica', desc: 'Especialidades, pacientes, verificações e importação do SISREG' },
   { campo: 'acesso_faturamento', label: 'Faturamento Clínico', desc: 'Atendimentos por profissional, dias só consulta e extrações' },
-  { campo: 'acesso_auditorias', label: 'Auditorias', desc: 'Checklists do SCIRAS; o usuário só vê as auditorias pelas quais é responsável' },
+  { campo: 'acesso_auditorias', label: 'Auditorias', desc: 'Checklists de auditoria por setor; o usuário só vê as auditorias pelas quais é responsável' },
 ];
 
 const algumModulo = (f) => MODULOS.some((m) => f[m.campo]);
@@ -46,6 +46,12 @@ export default function Usuarios() {
   const [conselhos, setConselhos] = useState({ conselhos: [], ufs: [] });
   const [carregando, setCarregando] = useState(true);
   const nomeCargo = (v) => cargos.find((c) => c.valor === v)?.rotulo ?? null;
+  // Councils the position requires (CRO, COREN…): missing, the person is asked for it at login.
+  const exigidosDoCargo = (v) => cargos.find((c) => c.valor === v)?.conselhos ?? null;
+  const registroPendente = (u) => {
+    const exigidos = exigidosDoCargo(u.cargo);
+    return Boolean(exigidos) && !(exigidos.includes(u.conselho) && u.conselho_numero && u.conselho_uf);
+  };
   const [filtro, setFiltro] = useState('todos');
   const filtroAtual = FILTROS.find((f) => f.id === filtro) ?? FILTROS[0];
   const lista = usuarios.filter(filtroAtual.aceita);
@@ -189,6 +195,11 @@ export default function Usuarios() {
                     <td>
                       {nomeCargo(u.cargo) ?? <span className="muted">—</span>}
                       {registroDe(u) && <div className="cell-sub">{registroDe(u)}</div>}
+                      {u.ativo && registroPendente(u) && (
+                        <div className="cell-sub registro-exigido" title="Será pedido no próximo login">
+                          Falta o registro no {exigidosDoCargo(u.cargo).join(' ou ')}
+                        </div>
+                      )}
                     </td>
                     <td>{u.papel === 'admin' && <ShieldCheck size={13} style={{ verticalAlign: -2, marginRight: 4, color: 'var(--accent)' }} />}{PAPEL_LABEL[u.papel] ?? u.papel}</td>
                     <td><ModulosDoUsuario u={u} /></td>
@@ -265,6 +276,11 @@ export default function Usuarios() {
                   )}
                 </div>
                 <small className="muted">Sai com o nome e o cargo nas assinaturas dos relatórios de auditoria (ex.: CRO-SP 12345).</small>
+                {registroPendente(form) && (
+                  <small className="registro-exigido">
+                    Este cargo exige o registro no {exigidosDoCargo(form.cargo).join(' ou ')}. Se ficar em branco, a pessoa informa ao entrar no sistema.
+                  </small>
+                )}
               </div>
               <div className="form-row">
                 <label>Papel</label>

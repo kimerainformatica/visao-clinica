@@ -71,9 +71,11 @@ export default function PainelAuditorias({ admin }) {
       <div className="toolbar">
         <div>
           <h2 style={{ margin: 0 }}>Auditorias</h2>
-          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-            {nucleosVisiveis.length ? nucleosVisiveis.map((n) => `${n.id} · ${n.nome}`).join('  |  ') : 'Checklists e fichas de auditoria por setor'}
-          </div>
+          {nucleosVisiveis.length ? (
+            <div className="aud-nucleos-lista" aria-label="Núcleos">
+              {nucleosVisiveis.map((n) => <span key={n.id}><b>{n.id}</b>{n.nome}</span>)}
+            </div>
+          ) : <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Checklists e fichas de auditoria por setor</div>}
         </div>
         {admin && <Link className="button secondary" to="/auditorias/responsaveis"><UserCog size={14} /> Responsáveis</Link>}
       </div>
@@ -129,13 +131,21 @@ export default function PainelAuditorias({ admin }) {
             </div>
 
             {m.escreve !== false && m.meusNucleos?.length > 1 && (
-              <label className="aud-modelo-nucleo">
-                <span>Núcleo desta auditoria</span>
-                <select value={nucleoEscolhido[m.codigo] ?? m.meusNucleos[0]}
-                  onChange={(e) => setNucleoEscolhido((s) => ({ ...s, [m.codigo]: e.target.value }))}>
-                  {m.meusNucleos.map((id) => <option key={id} value={id}>{rotuloNucleo(dados.nucleos, id)}</option>)}
-                </select>
-              </label>
+              <div className="aud-modelo-nucleo">
+                <span id={`nucleo-${m.codigo}`}>Núcleo desta auditoria</span>
+                <div className="segmented segmented-sm" role="radiogroup" aria-labelledby={`nucleo-${m.codigo}`}>
+                  {m.meusNucleos.map((id) => {
+                    const ativo = (nucleoEscolhido[m.codigo] ?? m.meusNucleos[0]) === id;
+                    return (
+                      <button key={id} type="button" role="radio" aria-checked={ativo} className={ativo ? 'active' : ''}
+                        title={rotuloNucleo(dados.nucleos, id)}
+                        onClick={() => setNucleoEscolhido((s) => ({ ...s, [m.codigo]: id }))}>
+                        {rotuloNucleo(dados.nucleos, id, true)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
 
             <div className="aud-modelo-acoes">

@@ -16,14 +16,18 @@ async function request(path, options = {}) {
   if (!res.ok) {
     let erro = `Erro ${res.status}`;
     let detalhes;
+    let conselhoPendente = false;
     try {
       const data = await res.json();
       erro = data.erro || erro;
       detalhes = data.detalhes;
+      conselhoPendente = res.status === 403 && data.conselhoPendente === true;
     } catch {}
     if (res.status === 401 && path !== '/auth/login') {
       window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     }
+    // The position now requires a council registration (changed while logged in): ask for it.
+    if (conselhoPendente) window.dispatchEvent(new CustomEvent('auth:conselho'));
     const e = new Error(erro);
     e.status = res.status;
     e.detalhes = detalhes;
@@ -48,6 +52,7 @@ export const api = {
     login: (usuario, senha) => request('/auth/login', json('POST', { usuario, senha })),
     logout: () => request('/auth/logout', { method: 'POST' }),
     trocarSenha: (senha_atual, senha_nova) => request('/auth/senha', json('PUT', { senha_atual, senha_nova })),
+    informarConselho: (data) => request('/auth/conselho', json('PUT', data)),
   },
   usuarios: {
     listar: () => request('/usuarios'),

@@ -40,7 +40,7 @@ export default function TemaSeletor() {
           onClick={() => escolher(valor)}
           title={`Tema ${rotulo.toLowerCase()}`}
         >
-          <Icone size={12} /> {rotulo}
+          <Icone size={12} aria-hidden="true" /><span className="tema-texto">{rotulo}</span>
         </button>
       ))}
     </div>

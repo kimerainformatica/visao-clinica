@@ -3,7 +3,7 @@ import { consultar, primeiro } from '../db.js';
 import { hashSenha } from '../auth.js';
 import { rota, idParam } from '../middleware/errors.js';
 import { CARGOS, normalizarCargo } from '../lib/cargos.js';
-import { CONSELHOS, UFS, normalizarConselho } from '../lib/conselhos.js';
+import { CONSELHOS, UFS, normalizarConselho, conselhosExigidos } from '../lib/conselhos.js';
 
 const router = Router();
 const PAPEIS_VALIDOS = ['admin', 'equipe'];
@@ -41,9 +41,9 @@ router.get('/', rota(async (req, res) => {
   res.json(await consultar(`SELECT ${CAMPOS_PUBLICOS} FROM usuarios ORDER BY usuario`));
 }));
 
-/** Positions offered when creating or editing a profile. */
+/** Positions offered when creating or editing a profile, with the council each one requires. */
 router.get('/cargos', (req, res) => {
-  res.json(CARGOS);
+  res.json(CARGOS.map((c) => ({ ...c, conselhos: conselhosExigidos(c.valor) })));
 });
 
 /** Professional councils and states offered for the registration printed in signatures. */

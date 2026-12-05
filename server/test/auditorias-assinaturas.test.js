@@ -4,7 +4,7 @@ import JSZip from 'jszip';
 import {
   papelParaAssinar, pendenciasDaElaboracao, hashDoConteudo, blocosDeAssinatura, partesDoCarimbo, rotuloDaEtapa, STATUS_APOS,
 } from '../src/auditorias/assinaturas.js';
-import { normalizarConselho, registroDoConselho } from '../src/lib/conselhos.js';
+import { normalizarConselho, registroDoConselho, conselhosExigidos, conselhoPendente } from '../src/lib/conselhos.js';
 import { minutosBloqueado, registrarFalha, registrarSucesso } from '../src/lib/limiteSenha.js';
 import { gerarDocx } from '../src/auditorias/relatorioDocx.js';
 
@@ -55,6 +55,25 @@ test('registro no conselho: validado e impresso como CRO-SP 12345', () => {
   assert.throws(() => normalizarConselho({ conselho: 'XYZ', conselho_numero: '1', conselho_uf: 'SP' }), /inválido/);
   assert.throws(() => normalizarConselho({ conselho: 'CRO', conselho_uf: 'SP' }), /número/);
   assert.throws(() => normalizarConselho({ conselho: 'CRO', conselho_numero: '1', conselho_uf: 'XX' }), /UF/);
+});
+
+test('conselho exigido pelo cargo: pedido no login até ser informado', () => {
+  assert.deepEqual(conselhosExigidos('dentista_endodontia'), ['CRO']);
+  assert.deepEqual(conselhosExigidos('auxiliar_bucal'), ['CRO']);
+  assert.deepEqual(conselhosExigidos('enfermeira_cme'), ['COREN']);
+  assert.deepEqual(conselhosExigidos('coordenacao_qualidade'), ['COREN'], 'a coordenação da qualidade é de enfermagem');
+  assert.deepEqual(conselhosExigidos('direcao_clinica'), ['CRO', 'CRM', 'COREN']);
+  assert.equal(conselhosExigidos('recepcionista'), null);
+  assert.equal(conselhosExigidos(null), null);
+
+  const pendente = conselhoPendente({ cargo: 'enfermeira_nep_sciras' });
+  assert.deepEqual(pendente.conselhos.map((c) => c.valor), ['COREN']);
+  assert.ok(pendente.ufs.includes('SP'));
+  assert.equal(conselhoPendente({ cargo: 'enfermeira_nep_sciras', conselho: 'COREN', conselho_numero: '123', conselho_uf: 'SP' }), null);
+  assert.ok(conselhoPendente({ cargo: 'dentista_endodontia', conselho: 'COREN', conselho_numero: '123', conselho_uf: 'SP' }),
+    'conselho que não é o do cargo continua pendente');
+  assert.equal(conselhoPendente({ cargo: 'analista_operacional' }), null);
+  assert.equal(conselhoPendente({ cargo: null }), null);
 });
 
 test('hash do conteúdo não depende da ordem das chaves e muda com o texto', () => {

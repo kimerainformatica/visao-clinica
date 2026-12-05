@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { consultar, primeiro, modulosDoUsuario } from '../db.js';
 import { hashSenha, verificarSenha, gerarTokenSessao } from '../auth.js';
-import { requireAuth, NOME_COOKIE, novaExpiracao, limparSessoesExpiradas, DURACAO_SESSAO_HORAS } from '../middleware/requireAuth.js';
+import { requireSessao, NOME_COOKIE, novaExpiracao, limparSessoesExpiradas, DURACAO_SESSAO_HORAS } from '../middleware/requireAuth.js';
 import { rota } from '../middleware/errors.js';
 import { minutosBloqueado, registrarFalha, registrarSucesso } from '../lib/limiteSenha.js';
 import { perfilPublico } from '../middleware/requireAuth.js';
+import { conselhoPendente, normalizarConselho } from '../lib/conselhos.js';
+import { ErroValidacao } from '../lib/erros.js';
 
 const router = Router();
 
@@ -51,11 +53,11 @@ router.post('/logout', rota(async (req, res) => {
   res.status(204).end();
 }));
 
-router.get('/me', requireAuth, (req, res) => {
+router.get('/me', requireSessao, (req, res) => {
   res.json(req.usuario);
 });
 
-router.put('/senha', requireAuth, rota(async (req, res) => {
+router.put('/senha', requireSessao, rota(async (req, res) => {
   const { senha_atual, senha_nova } = req.body ?? {};
   if (!senha_atual || !senha_nova) {
     return res.status(400).json({ erro: 'Informe a senha atual e a nova senha' });
@@ -76,6 +78,27 @@ router.put('/senha', requireAuth, rota(async (req, res) => {
   // A new password ends the other sessions of the person (another computer that kept the old one).
   await consultar('DELETE FROM sessoes WHERE usuario_id = ? AND token <> ?', [req.usuario.id, req.sessaoToken]);
   res.status(204).end();
+}));
+
+/**
+ * The person informs the council registration their position requires (CRO,
+ * COREN, CRM), asked on screen right after login. Only while it is missing:
+ * afterwards the master changes it on the users screen.
+ */
+router.put('/conselho', requireSessao, rota(async (req, res) => {
+  const pendente = req.usuario.conselhoPendente;
+  if (!pendente) return res.status(409).json({ erro: 'O seu registro no conselho já está informado. Para corrigir, fale com o administrador.' });
+  const corpo = req.body ?? {};
+  const registro = normalizarConselho({ conselho: corpo.conselho ?? '', conselho_numero: corpo.conselho_numero, conselho_uf: corpo.conselho_uf });
+  const aceitos = pendente.conselhos.map((c) => c.valor);
+  if (!registro.conselho || !aceitos.includes(registro.conselho)) {
+    throw new ErroValidacao(`Escolha o conselho do seu cargo: ${aceitos.join(', ')}`);
+  }
+  await consultar('UPDATE usuarios SET conselho = ?, conselho_numero = ?, conselho_uf = ? WHERE id = ?',
+    [registro.conselho, registro.conselho_numero, registro.conselho_uf, req.usuario.id]);
+  const atualizado = await primeiro('SELECT * FROM usuarios WHERE id = ?', [req.usuario.id]);
+  if (conselhoPendente(atualizado)) throw new ErroValidacao('Não foi possível salvar o registro, tente novamente');
+  res.json(perfilPublico(atualizado));
 }));
 
 export default router;

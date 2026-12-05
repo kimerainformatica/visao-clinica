@@ -47,6 +47,7 @@ Quem tem mais de um módulo escolhe em qual entrar e troca pelo seletor no topo 
 
 - Cada usuário tem um **cargo** da unidade, escolhido de uma lista: direção, administrativo, TI, qualidade e enfermagem, atendimento e um cargo de dentista por especialidade.
 - Quem assina documentos informa o **conselho profissional** (CRO, COREN, CRM, CRF e outros), com UF e número. Ele sai nas assinaturas como "CRO-SP 12345".
+- **Registro obrigatório por cargo:** dentistas e ASB precisam do **CRO**, enfermeiras e a Coordenação da Qualidade do **COREN**, e a direção técnica ou clínica de CRO, CRM ou COREN. Se a pessoa entra sem o registro cadastrado, aparece logo após o login uma tela pedindo o número e a UF. O sistema só abre depois de salvar, e o servidor recusa o acesso aos módulos até lá. Depois de salvo, só o master corrige o registro, em Usuários, onde o cargo sem registro aparece marcado como "Falta o registro".
 - A marca **Direção – aprova auditorias** dá a aprovação final dos relatórios de auditoria.
 
 **Senha e sessão:**
