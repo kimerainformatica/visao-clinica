@@ -1,5 +1,8 @@
 // Shared display helpers so every screen names the same thing the same way.
 
+/** Alphabetical order in Portuguese; one collator reused (localeCompare with a locale builds one per call). */
+export const compararNomes = new Intl.Collator('pt-BR').compare;
+
 export const NIVEIS_ALERTA = [
   { value: 'critico', label: 'Crítico (faltas seguidas)' },
   { value: 'sem_retorno', label: 'Sem retorno' },

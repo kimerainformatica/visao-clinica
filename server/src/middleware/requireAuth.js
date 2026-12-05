@@ -1,8 +1,23 @@
-import { consultar, primeiro } from '../db.js';
+import { consultar, primeiro, modulosDoUsuario } from '../db.js';
+import { rotuloCargo } from '../lib/cargos.js';
+import { registroDoConselho } from '../lib/conselhos.js';
 import { rota } from './errors.js';
 
 export const NOME_COOKIE = 'kimera_sessao';
 export const DURACAO_SESSAO_HORAS = 12;
+
+/**
+ * The user as the app sees them (req.usuario, login and /auth/me): position
+ * and council registration go into signature blocks; aprovaAuditorias marks
+ * a director who approves audit reports.
+ */
+export function perfilPublico(u) {
+  return {
+    id: u.id, usuario: u.usuario, nome: u.nome, papel: u.papel,
+    cargo: u.cargo, cargoNome: rotuloCargo(u.cargo), registro: registroDoConselho(u),
+    aprovaAuditorias: Number(u.aprova_auditorias) === 1, modulos: modulosDoUsuario(u),
+  };
+}
 
 export function novaExpiracao() {
   return new Date(Date.now() + DURACAO_SESSAO_HORAS * 3600000);
@@ -20,7 +35,8 @@ export const requireAuth = rota(async (req, res, next) => {
 
   const sessao = await primeiro(
     `SELECT s.token, s.usuario_id, TIMESTAMPDIFF(SECOND, NOW(), s.expira_em) AS restante,
-            u.id, u.usuario, u.nome, u.papel, u.ativo
+            u.id, u.usuario, u.nome, u.cargo, u.conselho, u.conselho_numero, u.conselho_uf, u.papel, u.ativo,
+            u.acesso_clinica, u.acesso_faturamento, u.acesso_auditorias, u.aprova_auditorias
      FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token = ?`,
     [token]
   );
@@ -36,7 +52,19 @@ export const requireAuth = rota(async (req, res, next) => {
     await consultar('UPDATE sessoes SET expira_em = ? WHERE token = ?', [novaExpiracao(), token]);
   }
 
-  req.usuario = { id: sessao.id, usuario: sessao.usuario, nome: sessao.nome, papel: sessao.papel };
+  req.usuario = perfilPublico(sessao);
   req.sessaoToken = token;
   next();
 });
+
+const NOME_MODULO = { clinica: 'Visão Clínica', faturamento: 'Faturamento Clínico', auditorias: 'Auditorias' };
+
+/** Must run after requireAuth: blocks users without access to the module. */
+export function requireModulo(modulo) {
+  return (req, res, next) => {
+    if (!req.usuario?.modulos?.includes(modulo)) {
+      return res.status(403).json({ erro: `Seu usuário não tem acesso ao módulo ${NOME_MODULO[modulo] ?? modulo}` });
+    }
+    next();
+  };
+}

@@ -1,8 +1,9 @@
 import { consultar, primeiro, lerConfiguracoes, versaoDados } from '../db.js';
 import { diffDias, somarMeses, idadeEmAnos, hojeISO, paraDataLocal } from '../lib/datas.js';
-import { normalizarTexto, somenteDigitos } from '../lib/texto.js';
+import { normalizarTexto, somenteDigitos, compararNomes } from '../lib/texto.js';
 import { ErroValidacao } from '../lib/erros.js';
 import { MARCOS_ORTODONTIA } from '../sisreg/classificacao.js';
+import { criarCache } from '../lib/cacheDerivado.js';
 
 /*
  * Status of one SISREG solicitação (see "Como calculamos"). Attendance and
@@ -63,18 +64,34 @@ export async function dataReferencia() {
 }
 
 // ---------------------------------------------------------------------------
-// Per-specialty readings, cached until the next write (versaoDados) or day change.
+// Per-specialty readings, cached until the SISREG data they read changes, or
+// the day changes. Writes of other modules (audits, billing) do not count.
 // ---------------------------------------------------------------------------
 
-const cache = new Map();
+/** Tables the clinical readings depend on (acompanhamentos: per specialty, see versaoClinica). */
+export const TABELAS_CLINICA = [
+  'solicitacoes', 'solicitacao_itens', 'pacientes', 'profissionais', 'procedimentos', 'especialidades',
+  'configuracoes', 'usuarios', 'importacoes',
+];
+
+/**
+ * Version of the clinical data: writes seen by this process, plus the last
+ * import (an import made by the command line runs in another process), plus
+ * the day ("days without return" move with the calendar).
+ */
+export async function versaoClinica(...extra) {
+  const r = await primeiro('SELECT COALESCE(MAX(id), 0) AS ultima FROM importacoes');
+  return `${versaoDados(...TABELAS_CLINICA, ...extra)}|${r?.ultima ?? 0}|${hojeISO()}`;
+}
+
+/** Key marked when a patient's follow-up (acompanhamento) of a specialty is saved. */
+export const chaveAcompanhamentos = (slug) => `acompanhamentos:${slug}`;
+
+const cache = criarCache();
 
 export async function leiturasEspecialidade(slug) {
-  const chaveVersao = `${versaoDados()}|${hojeISO()}`;
-  const emCache = cache.get(slug);
-  if (emCache && emCache.chave === chaveVersao) return emCache.valor;
-  const valor = await calcularLeituras(slug);
-  cache.set(slug, { chave: chaveVersao, valor });
-  return valor;
+  const versao = await versaoClinica(chaveAcompanhamentos(slug));
+  return cache.obter(slug, versao, () => calcularLeituras(slug));
 }
 
 async function calcularLeituras(slug) {
@@ -252,7 +269,7 @@ const ORDENACOES = {
   ultima_visita: (a, b) => (b.ultimaVisita ?? '').localeCompare(a.ultimaVisita ?? ''),
   primeira_visita: (a, b) => (a.primeiraVisita ?? '9').localeCompare(b.primeiraVisita ?? '9'),
   proximo: (a, b) => (a.proximoAgendamento ?? '9').localeCompare(b.proximoAgendamento ?? '9'),
-  nome: (a, b) => a.nome.localeCompare(b.nome, 'pt-BR'),
+  nome: (a, b) => compararNomes(a.nome, b.nome),
   idade: (a, b) => (a.idade ?? 999) - (b.idade ?? 999),
 };
 export const CHAVES_ORDENACAO = Object.keys(ORDENACOES);
@@ -304,7 +321,7 @@ export function filtrarPacientes(pacientes, f = {}) {
 
 export function ordenarPacientes(lista, ordenarPor = 'alerta', direcao = '') {
   const cmp = ORDENACOES[ordenarPor] ?? ORDENACOES.alerta;
-  const ordenada = [...lista].sort((a, b) => cmp(a, b) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const ordenada = [...lista].sort((a, b) => cmp(a, b) || compararNomes(a.nome, b.nome));
   if (direcao === 'asc' && ordenarPor !== 'nome') ordenada.reverse();
   if (direcao === 'desc' && ordenarPor === 'nome') ordenada.reverse();
   return ordenada;
@@ -451,7 +468,12 @@ export async function listarAgenda(slug, f = {}, { page = 1, pageSize = 50 } = {
     JOIN pacientes p ON p.id = s.paciente_id
     JOIN profissionais pr ON pr.id = s.profissional_id
     WHERE ${where.join(' AND ')} ${filtroStatus}`;
-  const [{ total }] = await consultar(`SELECT COUNT(*) AS total ${base}`, [...params, ...paramsStatus]);
+  // Every solicitação has its patient and professional (foreign keys): the count
+  // only needs the patients' table when searching by name or CNS.
+  const baseContagem = `FROM solicitacoes s
+    ${f.busca ? 'JOIN pacientes p ON p.id = s.paciente_id' : ''}
+    WHERE ${where.join(' AND ')} ${filtroStatus}`;
+  const [{ total }] = await consultar(`SELECT COUNT(*) AS total ${baseContagem}`, [...params, ...paramsStatus]);
   const pagina = Math.max(1, Number(page) || 1);
   const tamanho = Math.min(500, Math.max(1, Number(pageSize) || 50));
   const linhas = await consultar(
@@ -462,7 +484,7 @@ export async function listarAgenda(slug, f = {}, { page = 1, pageSize = 50 } = {
                FROM solicitacao_itens i JOIN procedimentos pc ON pc.codigo_interno = i.codigo_interno
               WHERE i.solicitacao_id = s.id) AS procedimentos
      ${base}
-     ORDER BY s.data_hora ${f.ordem === 'asc' ? 'ASC' : 'DESC'}, s.id
+     ORDER BY s.data_hora ${f.ordem === 'asc' ? 'ASC' : 'DESC'}, s.id ${f.ordem === 'asc' ? 'ASC' : 'DESC'}
      LIMIT ? OFFSET ?`,
     [referencia, ...params, ...paramsStatus, tamanho, (pagina - 1) * tamanho]
   );

@@ -1,12 +1,12 @@
 import { Router } from 'express';
-import { consultar, executar, primeiro } from '../db.js';
+import { consultar, executar, primeiro, marcarAlteracao } from '../db.js';
 import { rota, idParam } from '../middleware/errors.js';
 import { requireAdmin } from '../middleware/requireAdmin.js';
 import { ErroValidacao } from '../lib/erros.js';
 import { ehDataISO } from '../lib/datas.js';
 import {
   obterEspecialidade, leiturasEspecialidade, filtrarPacientes, ordenarPacientes, painel, listarAgenda,
-  detalhePaciente, STATUS_ACOMPANHAMENTO, CHAVES_ORDENACAO, NIVEIS,
+  detalhePaciente, STATUS_ACOMPANHAMENTO, CHAVES_ORDENACAO, NIVEIS, chaveAcompanhamentos,
 } from '../services/leituras.js';
 
 const router = Router();
@@ -150,6 +150,8 @@ router.put('/:slug/pacientes/:id/acompanhamento', especialidade, idParam, rota(a
      ON DUPLICATE KEY UPDATE status = novo.status, observacoes = novo.observacoes, atualizado_por = novo.atualizado_por`,
     [req.id, req.especialidade.id, status || null, obs || null, req.usuario.id]
   );
+  // Only this specialty's readings are recomputed (the table itself is not a dependency of the others).
+  marcarAlteracao(chaveAcompanhamentos(req.especialidade.slug));
   res.json(await detalhePaciente(req.especialidade.slug, req.id));
 }));
 

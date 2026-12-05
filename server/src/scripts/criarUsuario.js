@@ -17,7 +17,7 @@ await iniciarBanco();
 await consultar(
   `INSERT INTO usuarios (usuario, nome, senha_hash, papel) VALUES (?, ?, ?, 'admin') AS novo
    ON DUPLICATE KEY UPDATE senha_hash = novo.senha_hash, nome = novo.nome, ativo = 1`,
-  [chave, nome || chave, hashSenha(senha)]
+  [chave, nome || chave, await hashSenha(senha)]
 );
 await encerrarBanco();
 console.log(`Usuário "${chave}" criado/atualizado com sucesso (papel: admin).`);

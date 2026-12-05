@@ -1,17 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { normalizarUsuario } from '../modulos.js';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [usuario, setUsuario] = useState(null);
+  const [usuario, setUsuarioBruto] = useState(null);
   const [carregando, setCarregando] = useState(true);
+  const setUsuario = useCallback((u) => setUsuarioBruto(normalizarUsuario(u)), []);
 
   const verificarSessao = useCallback(() => {
     return api.auth.me()
       .then(setUsuario)
       .catch(() => setUsuario(null));
-  }, []);
+  }, [setUsuario]);
 
   useEffect(() => {
     verificarSessao().finally(() => setCarregando(false));

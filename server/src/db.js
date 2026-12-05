@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ESPECIALIDADES } from './sisreg/classificacao.js';
+import { lerUnidadeDoEnv, resolverUnidade } from './lib/unidade.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const arquivoEnv = path.join(__dirname, '..', '.env');
@@ -19,9 +20,12 @@ export const CONFIG_BANCO = {
 // dateStrings keeps DATE/DATETIME as 'YYYY-MM-DD[ HH:MM:SS]' local strings —
 // the same shape the lib/datas helpers and the frontend formatters expect,
 // with no UTC conversion shifting appointments by a day.
+// 20 connections by default (DB_CONEXOES in .env): an import holds one for a
+// while and must not make the other users wait for a free connection.
 const pool = mysql.createPool({
   ...CONFIG_BANCO,
-  connectionLimit: 10,
+  connectionLimit: Math.max(5, Number(process.env.DB_CONEXOES) || 20),
+  enableKeepAlive: true,
   charset: 'utf8mb4',
   dateStrings: true,
   timezone: 'local',
@@ -29,50 +33,95 @@ const pool = mysql.createPool({
   supportBigNumbers: true,
 });
 
+// ---------------------------------------------------------------------------
+// Change tracking for the derived caches (patients' readings, Endo ×
+// Dentística, billing panel). Every write that goes through this module bumps
+// a counter per table it touches; each cache depends only on the tables it
+// reads, so an audit being typed does not throw away the clinical readings.
+// Single process: a write from another process (CLI import) is not seen here.
+// ---------------------------------------------------------------------------
+
+const versoes = new Map();
+let versaoGeral = 0;
+const ESCRITA = /^\s*(?:INSERT|UPDATE|DELETE|REPLACE|TRUNCATE|ALTER|DROP|CREATE)\b/i;
+const ALVOS = /\b(?:INSERT(?:\s+IGNORE)?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE(?:\s+[\w,\s]+?)?\s+FROM|TRUNCATE(?:\s+TABLE)?|ALTER\s+TABLE|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+`?(\w+)`?/gi;
+
+/** Tables a statement writes to; null if it only reads. An unrecognized write counts as "every table" ('*'). */
+export function tabelasEscritas(sql) {
+  const texto = String(sql ?? '');
+  if (!ESCRITA.test(texto)) return null;
+  const tabelas = new Set([...texto.matchAll(ALVOS)].map((m) => m[1].toLowerCase()));
+  return tabelas.size ? [...tabelas] : ['*'];
+}
+
+function registrar(chaves) {
+  versaoGeral++;
+  for (const c of chaves) versoes.set(c, (versoes.get(c) ?? 0) + 1);
+}
+
+/** Marks a change by hand: named keys (tables or e.g. "acompanhamentos:3"), or everything with no argument. */
+export function marcarAlteracao(...chaves) { registrar(chaves.length ? chaves : ['*']); }
+
+/**
+ * Version of the data a cache depends on: with no argument, any write;
+ * with table names (or keys given to marcarAlteracao), only those.
+ */
+export function versaoDados(...dependencias) {
+  if (!dependencias.length) return versaoGeral;
+  return [versoes.get('*') ?? 0, ...dependencias.map((d) => versoes.get(d) ?? 0)].join('.');
+}
+
+async function rodar(sql, params) {
+  const [resultado] = await pool.query(sql, params);
+  const tabelas = tabelasEscritas(sql);
+  if (tabelas) registrar(tabelas);
+  return resultado;
+}
+
 /** Rows of a SELECT. */
 export async function consultar(sql, params = []) {
-  const [linhas] = await pool.query(sql, params);
-  return linhas;
+  return rodar(sql, params);
 }
 
 /** First row of a SELECT, or null. */
 export async function primeiro(sql, params = []) {
-  const [linhas] = await pool.query(sql, params);
+  const linhas = await rodar(sql, params);
   return linhas[0] ?? null;
 }
 
 /** INSERT/UPDATE/DELETE — returns { affectedRows, insertId, ... }. */
 export async function executar(sql, params = []) {
-  const [resultado] = await pool.query(sql, params);
-  marcarAlteracao();
-  return resultado;
+  return rodar(sql, params);
 }
 
 /**
  * Runs `fn(conn)` inside a transaction on a dedicated connection; commits on
- * success, rolls back on any error.
+ * success, rolls back on any error. The tables written count as changed only
+ * after the commit.
  */
 export async function transacao(fn) {
   const conn = await pool.getConnection();
+  const escritas = [];
+  const query = conn.query;
+  conn.query = (sql, ...resto) => {
+    const tabelas = tabelasEscritas(typeof sql === 'string' ? sql : sql?.sql);
+    if (tabelas) escritas.push(...tabelas);
+    return query.call(conn, sql, ...resto);
+  };
   try {
     await conn.beginTransaction();
     const resultado = await fn(conn);
     await conn.commit();
-    marcarAlteracao();
+    if (escritas.length) registrar(new Set(escritas));
     return resultado;
   } catch (err) {
     await conn.rollback().catch(() => {});
     throw err;
   } finally {
+    delete conn.query; // back to the pool's own method
     conn.release();
   }
 }
-
-// In-process change counter: the derived per-patient readings are cached and
-// recomputed only after a write went through this module (single-process app).
-let versao = 0;
-export function marcarAlteracao() { versao++; }
-export function versaoDados() { return versao; }
 
 export async function encerrarBanco() {
   await pool.end();
@@ -234,7 +283,313 @@ const MIGRACOES = [
       PRIMARY KEY (escopo, chave)
     )`,
   ],
+  // v2 — Faturamento Clínico: each uploaded SISREG file is kept as sent (one
+  // per competência), row by row with the original text, so it can be
+  // re-extracted in its original layout filtered by professional / day.
+  [
+    `CREATE TABLE IF NOT EXISTS faturamento_arquivos (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      arquivo VARCHAR(255) NOT NULL,
+      competencia CHAR(7) NOT NULL COMMENT 'YYYY-MM predominante nas datas de agendamento',
+      periodo_inicio DATE NULL,
+      periodo_fim DATE NULL,
+      cabecalho TEXT NOT NULL COMMENT 'linha de cabeçalho original',
+      delimitador CHAR(1) NOT NULL DEFAULT ';',
+      codificacao VARCHAR(30) NULL,
+      total_linhas INT UNSIGNED NOT NULL DEFAULT 0,
+      linhas_ignoradas INT UNSIGNED NOT NULL DEFAULT 0,
+      avisos JSON NULL,
+      usuario_id INT UNSIGNED NULL,
+      criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_fat_competencia (competencia),
+      CONSTRAINT fk_fat_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS faturamento_linhas (
+      arquivo_id INT UNSIGNED NOT NULL,
+      linha INT UNSIGNED NOT NULL COMMENT 'número da linha no arquivo original',
+      solicitacao BIGINT UNSIGNED NULL,
+      codigo_interno VARCHAR(10) NOT NULL,
+      codigo_unificado VARCHAR(10) NULL,
+      descricao VARCHAR(160) NULL,
+      categoria ENUM('consulta','retorno','procedimento') NOT NULL COMMENT 'pela regra do SISREG no envio',
+      especialidade VARCHAR(40) NULL COMMENT 'slug pela regra no envio',
+      cpf_profissional CHAR(11) NOT NULL,
+      nome_profissional VARCHAR(120) NOT NULL,
+      data DATE NOT NULL,
+      hora TIME NULL,
+      cns CHAR(15) NULL,
+      paciente VARCHAR(120) NULL,
+      situacao VARCHAR(20) NULL,
+      valor DECIMAL(10,2) NULL,
+      texto TEXT NOT NULL COMMENT 'linha original, sem quebra',
+      PRIMARY KEY (arquivo_id, linha),
+      KEY idx_fatl_prof_data (arquivo_id, cpf_profissional, data),
+      KEY idx_fatl_codigo (codigo_interno),
+      CONSTRAINT fk_fatl_arquivo FOREIGN KEY (arquivo_id) REFERENCES faturamento_arquivos(id) ON DELETE CASCADE
+    )`,
+  ],
+  // v3 — access per module. Existing users keep Visão Clínica (what they had);
+  // Faturamento Clínico is granted one by one. Admins (master) always see both.
+  [
+    `ALTER TABLE usuarios
+       ADD COLUMN acesso_clinica TINYINT(1) NOT NULL DEFAULT 1 AFTER papel,
+       ADD COLUMN acesso_faturamento TINYINT(1) NOT NULL DEFAULT 0 AFTER acesso_clinica`,
+  ],
+  // v4 — Corretor BPA (Faturamento Clínico): editable rules and every run,
+  // keeping the file sent and the corrected one for download.
+  [
+    `CREATE TABLE IF NOT EXISTS bpa_config (
+      id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+      dados JSON NOT NULL,
+      usuario_id INT UNSIGNED NULL,
+      atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT fk_bpacfg_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS bpa_correcoes (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      arquivo VARCHAR(200) NOT NULL,
+      competencia CHAR(7) NULL,
+      total_linhas INT UNSIGNED NOT NULL,
+      linhas_bpai INT UNSIGNED NOT NULL,
+      linhas_alteradas INT UNSIGNED NOT NULL,
+      pendencias INT UNSIGNED NOT NULL,
+      resumo JSON NOT NULL COMMENT 'contagens por regra e por problema, cabeçalho, regras usadas',
+      detalhes JSON NOT NULL COMMENT 'linhas com alteração ou pendência',
+      original LONGBLOB NOT NULL,
+      corrigido LONGBLOB NOT NULL,
+      usuario_id INT UNSIGNED NULL,
+      criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_bpa_criado (criado_em),
+      CONSTRAINT fk_bpa_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+  ],
+  // v5 — Auditorias: the templates live in code (src/auditorias/modelos.js);
+  // the database keeps who answers for each template and every audit filled.
+  [
+    `ALTER TABLE usuarios
+       ADD COLUMN acesso_auditorias TINYINT(1) NOT NULL DEFAULT 0 AFTER acesso_faturamento`,
+    `CREATE TABLE IF NOT EXISTS auditoria_responsaveis (
+      modelo VARCHAR(40) NOT NULL,
+      usuario_id INT UNSIGNED NOT NULL,
+      criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (modelo, usuario_id),
+      KEY idx_audresp_usuario (usuario_id),
+      CONSTRAINT fk_audresp_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE IF NOT EXISTS auditorias (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      modelo VARCHAR(40) NOT NULL,
+      modelo_versao VARCHAR(10) NOT NULL,
+      status ENUM('rascunho','concluida') NOT NULL DEFAULT 'rascunho',
+      data_referencia DATE NULL COMMENT 'data da auditoria, ou 1º dia do mês auditado',
+      campos JSON NOT NULL COMMENT 'cabeçalho e rodapé do documento (data, turno, avaliador, conclusão…)',
+      respostas JSON NOT NULL COMMENT '{ chave do item: { valor, obs } }',
+      total_itens SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+      respondidos SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+      nao_conformes SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+      conformidade DECIMAL(5,1) NULL,
+      usuario_id INT UNSIGNED NULL,
+      concluida_por INT UNSIGNED NULL,
+      criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      concluida_em DATETIME NULL,
+      KEY idx_aud_modelo (modelo, status),
+      KEY idx_aud_data (data_referencia),
+      CONSTRAINT fk_aud_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+      CONSTRAINT fk_aud_concluida FOREIGN KEY (concluida_por) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+  ],
+  // v6 — position (cargo) of each user in the unit; codes in src/lib/cargos.js.
+  [
+    `ALTER TABLE usuarios ADD COLUMN cargo VARCHAR(40) NULL AFTER nome`,
+  ],
+  // v7 — the unit this database belongs to (one row), from UNIDADE_NOME /
+  // UNIDADE_DESCRICAO in .env, as in the Planner de Ofícios (src/lib/unidade.js).
+  [
+    `CREATE TABLE IF NOT EXISTS unidade (
+      id TINYINT UNSIGNED NOT NULL PRIMARY KEY DEFAULT 1,
+      nome VARCHAR(120) NOT NULL,
+      descricao VARCHAR(255) NULL,
+      definida_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      atualizada_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT ck_unidade_unica CHECK (id = 1)
+    )`,
+  ],
+  // v8 — every audit template answers C / NC / NA: the CME checklist used
+  // Sim / Não. Its stored answers become C (sim) and NC (nao); the rate does
+  // not change (Sim already counted as conforming, Não as non-conforming).
+  [
+    `UPDATE auditorias
+       SET respostas = CAST(REPLACE(REPLACE(CAST(respostas AS CHAR),
+             '"valor": "sim"', '"valor": "c"'),
+             '"valor": "nao"', '"valor": "nc"') AS JSON)
+     WHERE modelo = 'cme'`,
+  ],
+  // v9 — Report documents of the Auditorias module (src/auditorias/relatorioModelo.js):
+  // the editable report template of each audit template (Norma Zero control
+  // and revision history inside `conteudo`), the reports made from it and
+  // the unit's letterhead image printed at the top of every page.
+  [
+    `CREATE TABLE IF NOT EXISTS auditoria_relatorio_modelos (
+      modelo VARCHAR(40) NOT NULL PRIMARY KEY,
+      conteudo JSON NOT NULL,
+      atualizado_por INT UNSIGNED NULL,
+      criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT fk_audrelmod_usuario FOREIGN KEY (atualizado_por) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS auditoria_relatorios (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      modelo VARCHAR(40) NOT NULL,
+      status ENUM('rascunho','emitido') NOT NULL DEFAULT 'rascunho',
+      numero SMALLINT UNSIGNED NULL COMMENT 'sequência por modelo e ano, dada na emissão',
+      ano SMALLINT UNSIGNED NULL,
+      inicio DATE NOT NULL,
+      fim DATE NOT NULL,
+      conteudo JSON NOT NULL COMMENT 'cópia do modelo preenchida e editada (src/auditorias/relatorioModelo.js)',
+      usuario_id INT UNSIGNED NULL,
+      emitido_por INT UNSIGNED NULL,
+      criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      emitido_em DATETIME NULL,
+      UNIQUE KEY uq_audrel_numero (modelo, ano, numero),
+      KEY idx_audrel_modelo (modelo, status),
+      CONSTRAINT fk_audrel_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+      CONSTRAINT fk_audrel_emitido FOREIGN KEY (emitido_por) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS auditoria_timbrado (
+      id TINYINT UNSIGNED NOT NULL PRIMARY KEY DEFAULT 1,
+      tipo VARCHAR(40) NOT NULL,
+      imagem MEDIUMBLOB NOT NULL,
+      largura SMALLINT UNSIGNED NOT NULL,
+      altura SMALLINT UNSIGNED NOT NULL,
+      atualizado_por INT UNSIGNED NULL,
+      atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT ck_audtimbrado_unico CHECK (id = 1),
+      CONSTRAINT fk_audtimbrado_usuario FOREIGN KEY (atualizado_por) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+  ],
+  // v10 — Evidence of an audit (services/auditoriaEvidencias.js): photos or PDFs
+  // of a non-conforming item, or of the audit as a whole (chave NULL: proof the
+  // audit was done in the sector). Kept here, on the unit's server, like every record.
+  [
+    `CREATE TABLE IF NOT EXISTS auditoria_evidencias (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      auditoria_id INT UNSIGNED NOT NULL,
+      chave VARCHAR(80) NULL COMMENT 'item da ficha; NULL = registro geral da auditoria',
+      legenda VARCHAR(300) NOT NULL DEFAULT '',
+      nome_arquivo VARCHAR(200) NOT NULL,
+      tipo VARCHAR(60) NOT NULL,
+      tamanho INT UNSIGNED NOT NULL,
+      largura SMALLINT UNSIGNED NULL,
+      altura SMALLINT UNSIGNED NULL,
+      conteudo MEDIUMBLOB NOT NULL,
+      miniatura MEDIUMBLOB NULL,
+      usuario_id INT UNSIGNED NULL,
+      criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_audevid_auditoria (auditoria_id, chave),
+      CONSTRAINT fk_audevid_auditoria FOREIGN KEY (auditoria_id) REFERENCES auditorias(id) ON DELETE CASCADE,
+      CONSTRAINT fk_audevid_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+  ],
+  // v11 — Signatures of report documents (src/auditorias/assinaturas.js), as in
+  // the Planner de Ofícios: the council registration of each user (CRO, COREN,
+  // CRM…) printed under name and position; who reviews each template (funcao)
+  // and who approves (aprova_auditorias, the directors); the reviewer chosen for
+  // a report; each electronic signature (password confirmed at the moment, with
+  // the content hash) and the report's history (signed, sent back, reopened).
+  [
+    `ALTER TABLE usuarios
+       ADD COLUMN conselho VARCHAR(10) NULL AFTER cargo,
+       ADD COLUMN conselho_numero VARCHAR(20) NULL AFTER conselho,
+       ADD COLUMN conselho_uf CHAR(2) NULL AFTER conselho_numero,
+       ADD COLUMN aprova_auditorias TINYINT(1) NOT NULL DEFAULT 0 AFTER acesso_auditorias`,
+    `ALTER TABLE auditoria_responsaveis
+       ADD COLUMN funcao ENUM('auditor','revisor') NOT NULL DEFAULT 'auditor' AFTER usuario_id`,
+    `ALTER TABLE auditoria_relatorios
+       MODIFY status ENUM('rascunho','emitido','revisado','aprovado') NOT NULL DEFAULT 'rascunho'
+         COMMENT 'emitido = elaboração assinada, aguardando revisão; revisado = aguardando aprovação',
+       ADD COLUMN revisor_id INT UNSIGNED NULL AFTER usuario_id,
+       ADD CONSTRAINT fk_audrel_revisor FOREIGN KEY (revisor_id) REFERENCES usuarios(id) ON DELETE SET NULL`,
+    `CREATE TABLE IF NOT EXISTS auditoria_relatorio_assinaturas (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      relatorio_id INT UNSIGNED NOT NULL,
+      papel ENUM('elaboracao','revisao','aprovacao') NOT NULL,
+      usuario_id INT UNSIGNED NULL,
+      nome VARCHAR(120) NOT NULL COMMENT 'como saiu no bloco, no momento da assinatura',
+      cargo VARCHAR(120) NULL,
+      registro VARCHAR(40) NULL COMMENT 'conselho profissional, ex.: CRO-SP 12345',
+      assinado_em DATETIME NOT NULL,
+      ip VARCHAR(45) NULL,
+      hash_conteudo CHAR(64) NOT NULL COMMENT 'SHA-256 do conteúdo assinado',
+      UNIQUE KEY uq_audrelass_papel (relatorio_id, papel),
+      KEY idx_audrelass_usuario (usuario_id),
+      CONSTRAINT fk_audrelass_relatorio FOREIGN KEY (relatorio_id) REFERENCES auditoria_relatorios(id) ON DELETE CASCADE,
+      CONSTRAINT fk_audrelass_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS auditoria_relatorio_tramites (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      relatorio_id INT UNSIGNED NOT NULL,
+      acao VARCHAR(30) NOT NULL COMMENT 'assinou_elaboracao, assinou_revisao, assinou_aprovacao, devolveu, reabriu',
+      usuario_id INT UNSIGNED NULL,
+      nome VARCHAR(120) NOT NULL,
+      motivo VARCHAR(1000) NULL,
+      criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_audreltram_relatorio (relatorio_id, criado_em),
+      CONSTRAINT fk_audreltram_relatorio FOREIGN KEY (relatorio_id) REFERENCES auditoria_relatorios(id) ON DELETE CASCADE,
+      CONSTRAINT fk_audreltram_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    )`,
+  ],
+  // v12 — Reference date of the data (MAX(data_hora) of the confirmed
+  // attendances, asked on every agenda page): without this index it scanned
+  // every solicitação (~150 ms each time with 136 thousand rows).
+  // Also: a revision counter on report drafts, so two people editing the same
+  // draft do not overwrite each other without noticing (optimistic lock).
+  [
+    `ALTER TABLE solicitacoes ADD INDEX idx_sol_situacao_data (situacao, data_hora)`,
+    `ALTER TABLE auditoria_relatorios ADD COLUMN revisao INT UNSIGNED NOT NULL DEFAULT 0 AFTER conteudo`,
+  ],
+  // v13 — The núcleo (SCIRAS or Qualidade) an audit and its report belong to
+  // comes from the auditor's position: the master points each position to a
+  // núcleo. Audits and reports keep the núcleo they were created under
+  // (NULL in older rows = the template's own núcleo).
+  [
+    `CREATE TABLE IF NOT EXISTS auditoria_cargo_nucleos (
+      cargo VARCHAR(40) NOT NULL PRIMARY KEY,
+      nucleo VARCHAR(20) NOT NULL,
+      atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )`,
+    `INSERT IGNORE INTO auditoria_cargo_nucleos (cargo, nucleo) VALUES
+      ('enfermeira_nep_sciras', 'SCIRAS'), ('enfermeira_qualidade', 'QUALIDADE'),
+      ('coordenacao_qualidade', 'QUALIDADE'), ('enfermeira_cme', 'QUALIDADE')`,
+    `ALTER TABLE auditorias ADD COLUMN nucleo VARCHAR(20) NULL AFTER modelo_versao`,
+    `ALTER TABLE auditoria_relatorios ADD COLUMN nucleo VARCHAR(20) NULL AFTER modelo`,
+  ],
+  // v14 — The CME nurses are their own group: núcleo CME (it was Qualidade).
+  [
+    `UPDATE auditoria_cargo_nucleos SET nucleo = 'CME' WHERE cargo = 'enfermeira_cme' AND nucleo = 'QUALIDADE'`,
+  ],
+  // v15 — A position can act in more than one núcleo (Enfermeira do
+  // NEP/SCIRAS: NEP or SCIRAS); whoever holds it picks the núcleo of each
+  // audit and report.
+  [
+    `ALTER TABLE auditoria_cargo_nucleos DROP PRIMARY KEY, ADD PRIMARY KEY (cargo, nucleo)`,
+    `INSERT IGNORE INTO auditoria_cargo_nucleos (cargo, nucleo) VALUES ('enfermeira_nep_sciras', 'NEP')`,
+  ],
 ];
+
+// ---------------------------------------------------------------------------
+// Modules. The master (papel 'admin') opens and edits everything in all of
+// them; everyone else only the modules enabled on their user.
+// ---------------------------------------------------------------------------
+
+export const MODULOS = ['clinica', 'faturamento', 'auditorias'];
+
+/** Modules a user row (with acesso_* columns) can open. */
+export function modulosDoUsuario(u) {
+  if (u.papel === 'admin') return [...MODULOS];
+  return MODULOS.filter((m) => Number(u[`acesso_${m}`]) === 1);
+}
 
 async function migrar(conn) {
   await conn.query(`CREATE TABLE IF NOT EXISTS schema_migracoes (
@@ -259,9 +614,31 @@ async function semearEspecialidades(conn) {
   }
 }
 
+// Unit in force for this process (set by iniciarBanco).
+let unidadeAtual = { nome: null, descricao: null };
+export const unidadeDoServidor = () => unidadeAtual;
+
+/** Writes the unit named in .env into the database (on its creation or when .env changes it). */
+async function registrarUnidade(conn) {
+  const [[gravada]] = await conn.query('SELECT nome, descricao FROM unidade WHERE id = 1');
+  const { unidade, gravar } = resolverUnidade(lerUnidadeDoEnv(), gravada ?? null);
+  if (gravar) {
+    await conn.query(
+      'INSERT INTO unidade (id, nome, descricao) VALUES (1, ?, ?) AS novo ON DUPLICATE KEY UPDATE nome = novo.nome, descricao = novo.descricao',
+      [unidade.nome, unidade.descricao]
+    );
+  }
+  unidadeAtual = unidade;
+  if (!unidade.nome) {
+    console.warn('[unidade] nenhuma unidade definida: preencha UNIDADE_NOME e UNIDADE_DESCRICAO em server/.env e reinicie.');
+  } else if (gravar) {
+    console.log(`[unidade] ${unidade.nome} gravada no banco`);
+  }
+}
+
 /**
- * Creates the database if needed, applies pending migrations and seeds the
- * specialty catalogue. Serialized with a named lock so two processes starting
+ * Creates the database if needed, applies pending migrations, records the
+ * unit and seeds the specialty catalogue. Serialized with a named lock so two processes starting
  * together (server + import script) do not migrate twice.
  */
 export async function iniciarBanco() {
@@ -277,6 +654,7 @@ export async function iniciarBanco() {
   try {
     await conn.query('SELECT GET_LOCK(?, 30)', ['dashboard_migracao']);
     await migrar(conn);
+    await registrarUnidade(conn);
     await semearEspecialidades(conn);
     await semearConfiguracoes(conn);
   } finally {

@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { LogIn, AlertTriangle, Eye, EyeOff, BarChart3, CalendarClock, GitMerge } from 'lucide-react';
 import { useAuth } from '../components/AuthContext.jsx';
 import TemaSeletor from '../components/TemaSeletor.jsx';
+import { useUnidade } from '../components/Unidade.jsx';
 import logo from '../assets/acqua-logo.svg';
 
 export default function Login() {
   const { login } = useAuth();
+  const unidade = useUnidade();
   const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -28,7 +30,7 @@ export default function Login() {
   return (
     <div className="login">
       <section className="login-hero">
-        <div className="login-instituto">INSTITUTO ACQUA</div>
+        <div className="login-instituto">INSTITUTO ACQUA{unidade?.nome ? ` · ${unidade.nome}` : ''}</div>
 
         <div>
           <img className="login-simbolo" src="/favicon.svg" alt="" />
@@ -98,7 +100,10 @@ export default function Login() {
           </button>
         </form>
 
-        <div className="login-credito">Instituto ACQUA · Visão Clínica</div>
+        <div className="login-credito">
+          Instituto ACQUA · {unidade?.nome ?? 'Visão Clínica'}
+          {unidade?.descricao && <><br />{unidade.descricao}</>}
+        </div>
       </div>
     </div>
   );

@@ -1,7 +1,8 @@
-import { consultar, primeiro, versaoDados } from '../db.js';
-import { dataReferencia, statusSolicitacao } from './leituras.js';
-import { diffDias, paraDataLocal, hojeISO, idadeEmAnos } from '../lib/datas.js';
-import { normalizarTexto, somenteDigitos } from '../lib/texto.js';
+import { consultar, primeiro } from '../db.js';
+import { dataReferencia, statusSolicitacao, versaoClinica } from './leituras.js';
+import { criarCache } from '../lib/cacheDerivado.js';
+import { diffDias, paraDataLocal, idadeEmAnos } from '../lib/datas.js';
+import { normalizarTexto, somenteDigitos, compararNomes } from '../lib/texto.js';
 import { ErroValidacao } from '../lib/erros.js';
 import { marcoEndodontia, PREFIXO_SIGTAP_DENTISTICA, MARCOS_ENDODONTIA } from '../sisreg/classificacao.js';
 
@@ -52,15 +53,11 @@ export function validarPrazo(valor) {
   return n;
 }
 
-const cache = new Map();
+const cache = criarCache({ limite: 10 });
 
+/** Cached per deadline until the SISREG data changes (versaoClinica); concurrent callers share one computation. */
 export async function verificacaoEndoDentistica(prazo = 90) {
-  const chave = `${versaoDados()}|${hojeISO()}|${prazo}`;
-  const emCache = cache.get(prazo);
-  if (emCache && emCache.chave === chave) return emCache.valor;
-  const valor = await calcular(prazo);
-  cache.set(prazo, { chave, valor });
-  return valor;
+  return cache.obter(prazo, await versaoClinica(), () => calcular(prazo));
 }
 
 async function calcular(prazo) {
@@ -316,7 +313,7 @@ function faixas(valores) {
 }
 const contarResultados = (lista) => Object.fromEntries(RESULTADOS.map((r) => [r, lista.filter((e) => e.resultado === r).length]));
 
-const ordenarPorNome = (lista) => lista.sort((a, b) => (a.nome ?? '').localeCompare(b.nome ?? '', 'pt-BR'));
+const ordenarPorNome = (lista) => lista.sort((a, b) => compararNomes(a.nome ?? '', b.nome ?? ''));
 const SEM_CANAL = new Set(['dentistica_no_prazo', 'dentistica_fora_prazo', 'dentistica_retornou_endo']);
 const FECHADOS = new Set(['concluido_endo', 'dentistica_depois_endo']);
 const taxa = (n, d) => (d ? n / d : null);
@@ -549,7 +546,7 @@ export async function listarEpisodios(f = {}) {
  */
 const ORDENACOES_PACIENTE = {
   gravidade: (a, b) => ORDEM_RESULTADO[a.pior] - ORDEM_RESULTADO[b.pior] || (b.diasSemEndo ?? -1) - (a.diasSemEndo ?? -1),
-  nome: (a, b) => a.paciente.nome.localeCompare(b.paciente.nome, 'pt-BR'),
+  nome: (a, b) => compararNomes(a.paciente.nome, b.paciente.nome),
   ultima_endo: (a, b) => (b.ultimaEndo ?? '').localeCompare(a.ultimaEndo ?? ''),
   dias_sem_endo: (a, b) => (b.diasSemEndo ?? -1) - (a.diasSemEndo ?? -1),
   episodios: (a, b) => b.episodios.length - a.episodios.length,

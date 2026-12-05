@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { consultar, transacao } from '../db.js';
-import { lerExportacao } from '../sisreg/leitor.js';
+import { emSegundoPlano } from '../lib/segundoPlano.js';
 import { classificarProcedimento } from '../sisreg/classificacao.js';
 import { ErroValidacao } from '../lib/erros.js';
 import { hojeISO, ehDataISO } from '../lib/datas.js';
@@ -48,6 +48,9 @@ function classificacaoEfetiva(codigo, descricao, existentes, especialidades) {
 
 const analises = new Map();
 const VALIDADE_ANALISE_MS = 30 * 60 * 1000;
+// Each analysis holds a whole parsed export (hundreds of MB for a big file):
+// at most this many at once, the oldest dropped, so memory cannot run out.
+const MAXIMO_ANALISES = 3;
 
 function limparAnalisesVencidas() {
   const agora = Date.now();
@@ -56,10 +59,12 @@ function limparAnalisesVencidas() {
 
 export async function analisarArquivo(buffer, nomeArquivo, usuarioId) {
   limparAnalisesVencidas();
-  const leitura = lerExportacao(buffer, nomeArquivo);
+  // Reading a big export takes seconds: in a worker thread, so the server keeps answering everyone else.
+  const leitura = await emSegundoPlano(new URL('../sisreg/leitor.js', import.meta.url), 'lerExportacao', buffer, nomeArquivo);
   const exportadoEm = leitura.exportadoEmSugerido ?? hojeISO();
   const resumo = await resumirLeitura(leitura, exportadoEm);
   const token = crypto.randomBytes(16).toString('hex');
+  while (analises.size >= MAXIMO_ANALISES) analises.delete(analises.keys().next().value);
   analises.set(token, { leitura, nomeArquivo, usuarioId, criadoEm: Date.now() });
   return { token, arquivo: nomeArquivo, ...resumo };
 }

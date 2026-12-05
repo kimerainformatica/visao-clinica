@@ -4,15 +4,51 @@ import { api } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import { useAuth } from '../components/AuthContext.jsx';
 
-const VAZIO = { usuario: '', senha: '', nome: '', papel: 'equipe' };
+const VAZIO = {
+  usuario: '', senha: '', nome: '', cargo: '', conselho: '', conselho_numero: '', conselho_uf: '',
+  papel: 'equipe', acesso_clinica: true, acesso_faturamento: false, acesso_auditorias: false,
+};
 
-const PAPEL_LABEL = { admin: 'Administrador', equipe: 'Equipe' };
+/** Council registration as printed in signatures: "CRO-SP 12345". */
+const registroDe = (u) => (u.conselho && u.conselho_numero ? `${u.conselho}-${u.conselho_uf} ${u.conselho_numero}` : null);
+const conselhoDe = (f) => ({ conselho: f.conselho, conselho_numero: f.conselho_numero, conselho_uf: f.conselho_uf });
+
+const PAPEL_LABEL = { admin: 'Master', equipe: 'Equipe' };
+
+const MODULOS = [
+  { campo: 'acesso_clinica', label: 'Visão Clínica', desc: 'Especialidades, pacientes, verificações e importação do SISREG' },
+  { campo: 'acesso_faturamento', label: 'Faturamento Clínico', desc: 'Atendimentos por profissional, dias só consulta e extrações' },
+  { campo: 'acesso_auditorias', label: 'Auditorias', desc: 'Checklists do SCIRAS; o usuário só vê as auditorias pelas quais é responsável' },
+];
+
+const algumModulo = (f) => MODULOS.some((m) => f[m.campo]);
+const acessosDe = (f) => Object.fromEntries(MODULOS.map((m) => [m.campo, Boolean(f[m.campo])]));
+
+/** Who is enabled in each module; the master counts in all of them. */
+const FILTROS = [
+  { id: 'todos', label: 'Todos', aceita: () => true },
+  { id: 'master', label: 'Master', aceita: (u) => u.papel === 'admin' },
+  ...MODULOS.map((m) => ({ id: m.campo, label: m.label, aceita: (u) => u.papel === 'admin' || Boolean(u[m.campo]) })),
+];
+
+function ModulosDoUsuario({ u }) {
+  if (u.papel === 'admin') return <span className="tag ativo">Todos (master)</span>;
+  const lista = MODULOS.filter((m) => u[m.campo]);
+  if (!lista.length) return <span className="tag aviso">Nenhum</span>;
+  return <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>{lista.map((m) => <span key={m.campo} className="tag">{m.label}</span>)}</span>;
+}
 
 export default function Usuarios() {
   const toast = useToast();
   const { usuario: eu } = useAuth();
   const [usuarios, setUsuarios] = useState([]);
+  const [cargos, setCargos] = useState([]);
+  const [conselhos, setConselhos] = useState({ conselhos: [], ufs: [] });
   const [carregando, setCarregando] = useState(true);
+  const nomeCargo = (v) => cargos.find((c) => c.valor === v)?.rotulo ?? null;
+  const [filtro, setFiltro] = useState('todos');
+  const filtroAtual = FILTROS.find((f) => f.id === filtro) ?? FILTROS[0];
+  const lista = usuarios.filter(filtroAtual.aceita);
 
   const [modalAberto, setModalAberto] = useState(false);
   const [editando, setEditando] = useState(null);
@@ -32,6 +68,8 @@ export default function Usuarios() {
   }
 
   useEffect(carregar, []);
+  useEffect(() => { api.usuarios.cargos().then(setCargos).catch(() => setCargos([])); }, []);
+  useEffect(() => { api.usuarios.conselhos().then(setConselhos).catch(() => {}); }, []);
 
   function abrirNovo() {
     setEditando(null);
@@ -42,7 +80,10 @@ export default function Usuarios() {
 
   function abrirEdicao(u) {
     setEditando(u);
-    setForm({ usuario: u.usuario, senha: '', nome: u.nome ?? '', papel: u.papel });
+    setForm({
+      usuario: u.usuario, senha: '', nome: u.nome ?? '', cargo: u.cargo ?? '', papel: u.papel, ...acessosDe(u),
+      conselho: u.conselho ?? '', conselho_numero: u.conselho_numero ?? '', conselho_uf: u.conselho_uf ?? '',
+    });
     setErro(null);
     setModalAberto(true);
   }
@@ -51,7 +92,7 @@ export default function Usuarios() {
     e.preventDefault();
     try {
       if (editando) {
-        await api.usuarios.atualizar(editando.id, { nome: form.nome, papel: form.papel });
+        await api.usuarios.atualizar(editando.id, { nome: form.nome, cargo: form.cargo, papel: form.papel, ...acessosDe(form), ...conselhoDe(form) });
         toast.success('Usuário atualizado.');
       } else {
         await api.usuarios.criar(form);
@@ -109,6 +150,18 @@ export default function Usuarios() {
       </div>
 
       <div className="card">
+        {!carregando && usuarios.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+            <div className="segmented segmented-sm" role="group" aria-label="Filtrar por módulo">
+              {FILTROS.map((f) => (
+                <button key={f.id} type="button" className={filtro === f.id ? 'active' : ''} aria-pressed={filtro === f.id} onClick={() => setFiltro(f.id)}>
+                  {f.label} ({usuarios.filter(f.aceita).length})
+                </button>
+              ))}
+            </div>
+            <span className="muted" style={{ fontSize: 12 }}>O master entra em todos os módulos; a equipe, só nos marcados.</span>
+          </div>
+        )}
         {carregando ? (
           <p className="muted">Carregando…</p>
         ) : usuarios.length === 0 ? (
@@ -120,17 +173,25 @@ export default function Usuarios() {
                 <tr>
                   <th>Usuário</th>
                   <th>Nome</th>
+                  <th>Cargo</th>
                   <th>Papel</th>
+                  <th>Módulos</th>
                   <th>Status</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
-                {usuarios.map((u) => (
+                {lista.length === 0 && <tr><td colSpan={7} className="muted">Nenhum usuário com acesso a este módulo.</td></tr>}
+                {lista.map((u) => (
                   <tr key={u.id}>
                     <td>{u.usuario}</td>
                     <td>{u.nome || '—'}</td>
+                    <td>
+                      {nomeCargo(u.cargo) ?? <span className="muted">—</span>}
+                      {registroDe(u) && <div className="cell-sub">{registroDe(u)}</div>}
+                    </td>
                     <td>{u.papel === 'admin' && <ShieldCheck size={13} style={{ verticalAlign: -2, marginRight: 4, color: 'var(--accent)' }} />}{PAPEL_LABEL[u.papel] ?? u.papel}</td>
+                    <td><ModulosDoUsuario u={u} /></td>
                     <td>{u.ativo ? 'Ativo' : 'Inativo'}</td>
                     <td>
                       <div className="col-actions">
@@ -174,16 +235,64 @@ export default function Usuarios() {
                 <input value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} />
               </div>
               <div className="form-row">
+                <label htmlFor="usuario-cargo">Cargo na unidade</label>
+                <select id="usuario-cargo" value={form.cargo} onChange={(e) => setForm({ ...form, cargo: e.target.value })}>
+                  <option value="">Sem cargo definido</option>
+                  {[...new Set(cargos.map((c) => c.grupo ?? ''))].map((g) => (
+                    <optgroup key={g} label={g || 'Outros'}>
+                      {cargos.filter((c) => (c.grupo ?? '') === g).map((c) => <option key={c.valor} value={c.valor}>{c.rotulo}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+              <div className="form-row">
+                <label htmlFor="usuario-conselho">Registro no conselho profissional</label>
+                <div className="usuario-conselho">
+                  <select id="usuario-conselho" value={form.conselho}
+                    onChange={(e) => setForm({ ...form, conselho: e.target.value, ...(e.target.value ? {} : { conselho_numero: '', conselho_uf: '' }) })}>
+                    <option value="">Sem registro</option>
+                    {conselhos.conselhos.map((c) => <option key={c.valor} value={c.valor}>{c.rotulo}</option>)}
+                  </select>
+                  {form.conselho && (
+                    <>
+                      <input aria-label={`Número no ${form.conselho}`} placeholder="Número" required maxLength={20} value={form.conselho_numero}
+                        onChange={(e) => setForm({ ...form, conselho_numero: e.target.value })} />
+                      <select aria-label="UF do conselho" required value={form.conselho_uf} onChange={(e) => setForm({ ...form, conselho_uf: e.target.value })}>
+                        <option value="">UF</option>
+                        {conselhos.ufs.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
+                      </select>
+                    </>
+                  )}
+                </div>
+                <small className="muted">Sai com o nome e o cargo nas assinaturas dos relatórios de auditoria (ex.: CRO-SP 12345).</small>
+              </div>
+              <div className="form-row">
                 <label>Papel</label>
                 <select value={form.papel} onChange={(e) => setForm({ ...form, papel: e.target.value })}>
-                  <option value="equipe">Equipe (sem acesso a Usuários)</option>
-                  <option value="admin">Administrador</option>
+                  <option value="equipe">Equipe (só os módulos liberados abaixo)</option>
+                  <option value="admin">Master (vê e edita tudo em todos os módulos)</option>
                 </select>
+              </div>
+              <div className="form-row">
+                <label>Módulos liberados</label>
+                {form.papel === 'admin' ? (
+                  <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>O master tem acesso e edição completos no Visão Clínica, no Faturamento Clínico e em todas as Auditorias, além de Usuários.</p>
+                ) : (
+                  <div className="modulos-check">
+                    {MODULOS.map((m) => (
+                      <label key={m.campo} className="modulo-opcao">
+                        <input type="checkbox" checked={form[m.campo]} onChange={(e) => setForm({ ...form, [m.campo]: e.target.checked })} />
+                        <span><b>{m.label}</b><small>{m.desc}</small></span>
+                      </label>
+                    ))}
+                    {!algumModulo(form) && <p className="error-text" style={{ margin: 0 }}>Marque ao menos um módulo.</p>}
+                  </div>
+                )}
               </div>
               {erro && <p className="error-text">{erro}</p>}
               <div className="modal-actions">
                 <button type="button" className="secondary" onClick={() => setModalAberto(false)}>Cancelar</button>
-                <button type="submit">Salvar</button>
+                <button type="submit" disabled={form.papel !== 'admin' && !algumModulo(form)}>Salvar</button>
               </div>
             </form>
           </div>

@@ -1,44 +1,36 @@
 import { Router } from 'express';
-import { consultar, primeiro } from '../db.js';
+import { consultar, primeiro, modulosDoUsuario } from '../db.js';
 import { hashSenha, verificarSenha, gerarTokenSessao } from '../auth.js';
 import { requireAuth, NOME_COOKIE, novaExpiracao, limparSessoesExpiradas, DURACAO_SESSAO_HORAS } from '../middleware/requireAuth.js';
 import { rota } from '../middleware/errors.js';
+import { minutosBloqueado, registrarFalha, registrarSucesso } from '../lib/limiteSenha.js';
+import { perfilPublico } from '../middleware/requireAuth.js';
 
 const router = Router();
 
-// Simple in-memory brute-force guard: fine for a single-process LAN app.
-const tentativasFalhas = new Map();
-const LIMITE_TENTATIVAS = 5;
-const BLOQUEIO_MINUTOS = 10;
-
 router.post('/login', rota(async (req, res) => {
   const { usuario, senha } = req.body ?? {};
-  if (!usuario || !senha) {
+  if (typeof usuario !== 'string' || typeof senha !== 'string' || !usuario.trim() || !senha) {
     return res.status(400).json({ erro: 'Usuário e senha são obrigatórios' });
   }
   const chave = usuario.trim().toLowerCase();
 
-  const bloqueio = tentativasFalhas.get(chave);
-  if (bloqueio?.bloqueadoAte && bloqueio.bloqueadoAte > Date.now()) {
-    const minutos = Math.ceil((bloqueio.bloqueadoAte - Date.now()) / 60000);
-    return res.status(429).json({ erro: `Muitas tentativas. Tente novamente em ${minutos} min.` });
-  }
+  const minutos = minutosBloqueado(chave);
+  if (minutos) return res.status(429).json({ erro: `Muitas tentativas. Tente novamente em ${minutos} min.` });
 
   const registro = await primeiro('SELECT * FROM usuarios WHERE usuario = ? AND ativo = 1', [chave]);
-  const senhaValida = registro && verificarSenha(senha, registro.senha_hash);
+  // Always compares (a fictitious hash for an unknown login): same answer time either way.
+  const senhaValida = (await verificarSenha(senha, registro?.senha_hash)) && Boolean(registro);
+  if (senhaValida && modulosDoUsuario(registro).length === 0) {
+    return res.status(403).json({ erro: 'Seu usuário não tem nenhum módulo liberado. Fale com o administrador.' });
+  }
 
   if (!senhaValida) {
-    const atual = tentativasFalhas.get(chave) ?? { count: 0 };
-    atual.count += 1;
-    if (atual.count >= LIMITE_TENTATIVAS) {
-      atual.bloqueadoAte = Date.now() + BLOQUEIO_MINUTOS * 60000;
-      atual.count = 0;
-    }
-    tentativasFalhas.set(chave, atual);
+    registrarFalha(chave);
     return res.status(401).json({ erro: 'Usuário ou senha inválidos' });
   }
 
-  tentativasFalhas.delete(chave);
+  registrarSucesso(chave);
   await limparSessoesExpiradas();
 
   const token = gerarTokenSessao();
@@ -49,7 +41,7 @@ router.post('/login', rota(async (req, res) => {
     sameSite: 'lax',
     maxAge: DURACAO_SESSAO_HORAS * 3600 * 1000,
   });
-  res.json({ id: registro.id, usuario: registro.usuario, nome: registro.nome, papel: registro.papel });
+  res.json(perfilPublico(registro));
 }));
 
 router.post('/logout', rota(async (req, res) => {
@@ -71,11 +63,18 @@ router.put('/senha', requireAuth, rota(async (req, res) => {
   if (senha_nova.length < 6) {
     return res.status(400).json({ erro: 'A nova senha precisa ter ao menos 6 caracteres' });
   }
+  const minutos = minutosBloqueado(req.usuario.usuario);
+  if (minutos) return res.status(429).json({ erro: `Muitas tentativas de senha. Tente novamente em ${minutos} min.` });
   const registro = await primeiro('SELECT senha_hash FROM usuarios WHERE id = ?', [req.usuario.id]);
-  if (!verificarSenha(senha_atual, registro.senha_hash)) {
-    return res.status(401).json({ erro: 'Senha atual incorreta' });
+  // 400, not 401: the app treats 401 as an expired session and would log the person out.
+  if (!(await verificarSenha(senha_atual, registro?.senha_hash))) {
+    registrarFalha(req.usuario.usuario);
+    return res.status(400).json({ erro: 'Senha atual incorreta' });
   }
-  await consultar('UPDATE usuarios SET senha_hash = ? WHERE id = ?', [hashSenha(senha_nova), req.usuario.id]);
+  registrarSucesso(req.usuario.usuario);
+  await consultar('UPDATE usuarios SET senha_hash = ? WHERE id = ?', [await hashSenha(senha_nova), req.usuario.id]);
+  // A new password ends the other sessions of the person (another computer that kept the old one).
+  await consultar('DELETE FROM sessoes WHERE usuario_id = ? AND token <> ?', [req.usuario.id, req.sessaoToken]);
   res.status(204).end();
 }));
 

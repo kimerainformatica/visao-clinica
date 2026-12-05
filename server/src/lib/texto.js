@@ -1,6 +1,13 @@
 // Text helpers shared by search, import and validation. Everything that
 // compares user-typed or imported text goes through here so "José" == "jose".
 
+/**
+ * Alphabetical order in Portuguese. One collator for the whole process:
+ * a.localeCompare(b, 'pt-BR') builds a new one on every call, which made
+ * sorting tens of thousands of rows take seconds.
+ */
+export const compararNomes = new Intl.Collator('pt-BR').compare;
+
 export function semAcento(texto) {
   return (texto ?? '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '');
 }

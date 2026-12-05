@@ -5,15 +5,27 @@ import { useToast } from '../components/Toast.jsx';
 import { useAuth } from '../components/AuthContext.jsx';
 import { CATEGORIAS_PROCEDIMENTO, formatarNumero } from '../components/labels.js';
 
-export default function Configuracoes({ onEspecialidadesAlteradas }) {
+export default function Configuracoes({ onEspecialidadesAlteradas, apenasConta = false }) {
   const { usuario } = useAuth();
   const admin = usuario?.papel === 'admin';
+  const temClinica = Boolean(usuario?.modulos?.includes('clinica')) && !apenasConta;
   const [especialidades, setEspecialidades] = useState([]);
 
   function carregarEspecialidades() {
-    api.especialidades.listar().then(setEspecialidades).catch(() => {});
+    if (temClinica) api.especialidades.listar().then(setEspecialidades).catch(() => {});
   }
   useEffect(carregarEspecialidades, []);
+
+  // The indicator rules, specialties and procedures belong to Visão Clínica;
+  // inside Faturamento Clínico only the user's own account is shown.
+  if (!temClinica) {
+    return (
+      <div>
+        <h2>Minha conta</h2>
+        <div className="two-col"><MinhaConta /></div>
+      </div>
+    );
+  }
 
   return (
     <div>

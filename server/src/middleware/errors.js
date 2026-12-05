@@ -14,7 +14,7 @@ export function tratarErros(err, req, res, next) {
   if (err instanceof ErroValidacao || err.status === 400) {
     return res.status(400).json({ erro: err.message, detalhes: err.detalhes });
   }
-  if (err.status === 404 || err.status === 403) {
+  if ([403, 404, 409, 429].includes(err.status)) {
     return res.status(err.status).json({ erro: err.message });
   }
   if (err.type === 'entity.parse.failed') {
