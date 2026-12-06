@@ -86,6 +86,15 @@ export const api = {
     },
     confirmar: (token, exportado_em) => request('/importacoes/confirmar', json('POST', { token, exportado_em })),
   },
+  analiseCritica: {
+    opcoes: () => request('/analise-critica/opcoes'),
+    sisreg: (inicio, fim) => request(`/analise-critica/sisreg${qs({ inicio, fim })}`),
+    arquivo: (arquivo) => {
+      const fd = new FormData();
+      fd.append('arquivo', arquivo);
+      return request('/analise-critica/arquivo', { method: 'POST', body: fd });
+    },
+  },
   procedimentos: {
     listar: (params) => request(`/procedimentos${qs(params)}`),
     atualizar: (codigo, data) => request(`/procedimentos/${codigo}`, json('PUT', data)),

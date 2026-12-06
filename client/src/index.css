@@ -2132,3 +2132,46 @@ button.ghost.danger:hover:not(:disabled) { background: var(--hover); color: var(
 .registro-nota { display: block; margin-top: 12px; text-align: center; font-size: 12px; }
 .registro-exigido { display: block; color: var(--warning-ink); font-size: 12px; }
 small.registro-exigido { margin-top: 4px; }
+
+/* Visão Clínica → Análise crítica */
+.analise-critica > .card, .analise-critica > .two-col, .analise-critica > .stat-grid { margin-bottom: 18px; }
+.ac-sub { margin: 4px 0 0; font-size: 13px; max-width: 760px; }
+.ac-fonte { display: flex; flex-direction: column; gap: 14px; }
+.ac-fonte .segmented { align-self: flex-start; }
+.ac-fonte .segmented button { display: inline-flex; align-items: center; gap: 6px; }
+.ac-periodo { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.ac-periodo label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.ac-periodo small { flex-basis: 100%; }
+.ac-periodo input[type='file'] { max-width: 320px; }
+.ac-erro { display: flex; align-items: center; gap: 8px; color: var(--critical); }
+.ac-carregando { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
+.ac-origem { margin: -4px 0 12px; font-size: 12.5px; }
+.ac-grupos { margin: 4px 0 14px; }
+.ac-grupos button { display: inline-flex; align-items: center; gap: 6px; }
+.ac-qtd { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--gridline); color: var(--text-secondary); font-size: 11px; font-weight: 700; text-align: center; }
+.ac-grupos button.active .ac-qtd { background: rgba(255, 255, 255, 0.25); color: inherit; }
+.ac-alertas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ac-alerta { padding: 12px 14px; border: 1px solid var(--border); border-left: 4px solid var(--warning); border-radius: 10px; background: var(--surface); }
+.ac-alerta.alta { border-left-color: var(--critical); }
+.ac-alerta-topo { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.ac-alerta-topo b { font-size: 14px; color: var(--text-primary); }
+.ac-alvo { font-size: 13px; color: var(--text-secondary); }
+.ac-alerta p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-primary); }
+.ac-alerta details { margin-top: 8px; }
+.ac-alerta summary { cursor: pointer; font-size: 12.5px; color: var(--accent-ink); font-weight: 600; }
+.ac-ids { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; max-height: 180px; overflow: auto; }
+.ac-ids code { padding: 2px 6px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); font-size: 11.5px; }
+.ac-tabela { max-height: 420px; overflow: auto; }
+.ac-tabela-alta { max-height: 560px; }
+.ac-tabela td:first-child { min-width: 170px; max-width: 320px; overflow-wrap: anywhere; }
+.analise-critica .two-col .ac-tabela th, .analise-critica .two-col .ac-tabela td { padding-left: 7px; padding-right: 7px; }
+.analise-critica .two-col .ac-tabela td:first-child { min-width: 110px; }
+.ac-ruim { color: var(--critical); font-weight: 700; }
+.ac-atencao { color: var(--warning-ink); font-weight: 700; }
+.ac-serie { display: inline-flex; align-items: flex-end; gap: 3px; height: 26px; }
+.ac-serie span { width: 8px; border-radius: 2px 2px 0 0; background: var(--accent); opacity: 0.75; }
+.ac-serie small { margin-left: 8px; align-self: center; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; }
+.ac-regras summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-family: var(--font-title); font-weight: 700; color: var(--text-primary); }
+.ac-regras summary svg { color: var(--accent); }
+.ac-regras ul { margin: 12px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.55; color: var(--text-secondary); }
+.ac-regras b { color: var(--text-primary); }

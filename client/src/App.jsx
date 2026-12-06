@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { Upload, Settings, Menu, Smile, LogOut, UserCog, Stethoscope, GitMerge, LayoutDashboard, FileSpreadsheet, KeyRound, AlertTriangle, Wrench, Rows3, Users, FileBarChart, FileOutput, FileText, FilePen, ClipboardList, Receipt, ClipboardCheck, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Upload, Settings, Menu, Smile, LogOut, UserCog, Stethoscope, GitMerge, LayoutDashboard, FileSpreadsheet, KeyRound, AlertTriangle, Wrench, Rows3, Users, FileBarChart, FileOutput, FileText, FilePen, ClipboardList, Receipt, ClipboardCheck, PanelLeftClose, PanelLeftOpen, ScanSearch } from 'lucide-react';
 import EscolhaModulo from './pages/EscolhaModulo.jsx';
 // Each module is downloaded only when opened: someone who uses only the audits
 // does not wait for the clinical and billing screens on a slow network.
@@ -22,6 +22,7 @@ const VerificacaoEndoLayout = carregarModulo(() => import('./pages/verificacao-e
 const FaturamentoLayout = carregarModulo(() => import('./pages/faturamento/FaturamentoLayout.jsx'));
 const AuditoriasLayout = carregarModulo(() => import('./pages/auditorias/AuditoriasLayout.jsx'));
 const Importacao = carregarModulo(() => import('./pages/Importacao.jsx'));
+const AnaliseCritica = carregarModulo(() => import('./pages/AnaliseCritica.jsx'));
 const Configuracoes = carregarModulo(() => import('./pages/Configuracoes.jsx'));
 const Usuarios = carregarModulo(() => import('./pages/Usuarios.jsx'));
 
@@ -174,6 +175,7 @@ export default function App() {
   const inicioModulo = variosModulos ? '/' : INICIO[modulo];
   const linkUsuarios = admin ? [{ to: '/usuarios', label: 'Usuários', icon: UserCog, desc: 'Cadastrar pessoas e liberar os módulos de cada uma' }] : [];
   const linkImportar = { to: '/importar', label: 'Importar SISREG', icon: Upload, desc: 'Enviar a exportação mensal de agendamentos do SISREG' };
+  const linkAnalise = { to: '/analise-critica', label: 'Análise crítica', icon: ScanSearch, desc: 'Produção por profissional: absenteísmo, fila, mix, série mensal e qualidade dos dados' };
   const links = modulo === 'clinica'
     ? [linkImportar, ...linkUsuarios, { to: '/configuracoes', label: 'Configurações', icon: Settings, desc: 'Regras dos indicadores e a sua senha' }]
     : [...linkUsuarios, { to: '/conta', label: 'Minha conta', icon: KeyRound, desc: 'Trocar a sua senha' }];
@@ -202,7 +204,7 @@ export default function App() {
   ];
   const nomeModulo = noInicio ? 'Início' : NOME[modulo];
   const atalhos = {
-    clinica: [...visiveis.map((e) => ({ to: `/e/${e.slug}`, label: e.nome, icon: ICONE_ESPECIALIDADE[e.slug] ?? Stethoscope })), ...verificacoes, linkImportar],
+    clinica: [...visiveis.map((e) => ({ to: `/e/${e.slug}`, label: e.nome, icon: ICONE_ESPECIALIDADE[e.slug] ?? Stethoscope })), ...verificacoes, linkAnalise, linkImportar],
     faturamento: linksFaturamento,
     auditorias: linksAuditorias,
   };
@@ -210,7 +212,7 @@ export default function App() {
     ? [...linksFaturamento].reverse().find((l) => location.pathname.startsWith(l.to)) ?? links.find((l) => location.pathname.startsWith(l.to))
     : modulo === 'auditorias'
       ? [...linksAuditorias].reverse().find((l) => location.pathname.startsWith(l.to)) ?? links.find((l) => location.pathname.startsWith(l.to))
-      : [...visiveis.map((e) => ({ to: `/e/${e.slug}`, label: e.nome })), ...verificacoes, ...links].find((l) => location.pathname.startsWith(l.to));
+      : [...visiveis.map((e) => ({ to: `/e/${e.slug}`, label: e.nome })), ...verificacoes, linkAnalise, ...links].find((l) => location.pathname.startsWith(l.to));
   const navLink = ({ isActive }) => 'nav-link' + (isActive ? ' active' : '');
   // Collapsed, only the icon shows: the tooltip also carries the name.
   const dica = (l) => (recolhido ? (l.desc ? `${l.label}: ${l.desc}` : l.label) : l.desc);
@@ -276,6 +278,10 @@ export default function App() {
               <l.icon size={16} aria-hidden="true" /><span className="nav-texto">{l.label}</span>
             </NavLink>
           ))}
+          <div className="nav-grupo">Análise</div>
+          <NavLink to={linkAnalise.to} className={navLink} title={dica(linkAnalise)}>
+            <linkAnalise.icon size={16} aria-hidden="true" /><span className="nav-texto">{linkAnalise.label}</span>
+          </NavLink>
           </>}
           {!noInicio && <>
             <div className="nav-grupo">Sistema</div>
@@ -337,6 +343,7 @@ export default function App() {
               {temClinica && <Route path="/e/:slug/*" element={<EspecialidadeLayout />} />}
               {temClinica && verificacoes.length > 0 && <Route path="/verificacoes/endo-dentistica/*" element={<VerificacaoEndoLayout />} />}
               {temClinica && <Route path="/importar" element={<Importacao />} />}
+              {temClinica && <Route path="/analise-critica" element={<AnaliseCritica />} />}
               {temClinica && <Route path="/configuracoes" element={<Configuracoes onEspecialidadesAlteradas={carregarEspecialidades} />} />}
               {temFaturamento && <Route path="/faturamento/*" element={<FaturamentoLayout />} />}
               {temAuditorias && <Route path="/auditorias/*" element={<AuditoriasLayout admin={admin} />} />}

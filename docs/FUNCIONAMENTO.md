@@ -75,6 +75,8 @@ Quem tem mais de um módulo escolhe em qual entrar e troca pelo seletor no topo 
 
 **Verificação Endo × Dentística:** os pacientes que não fecharam o canal na Endodontia e foram restaurar na Dentística dentro do prazo, com o caminho de cada canal, um ranking por dentista e uma fila de ação.
 
+**Análise crítica:** a produção de cada profissional com alertas de absenteísmo, espera e fila invertida, mix de retorno, diferença entre unidades e turnos, queda ou pico mensal, devolução e qualidade dos dados. Funciona sobre o SISREG importado (1 a 12 meses) ou sobre um CSV enviado na tela, que não fica gravado. As regras, o layout do CSV e a base sintética de teste com o gabarito estão em [ANALISE_CRITICA.md](ANALISE_CRITICA.md).
+
 **Configurações:**
 
 - Limites dos alertas, gerais ou por especialidade.

@@ -4,7 +4,7 @@
 
 export const MODULOS = ['clinica', 'faturamento', 'auditorias'];
 
-const ROTAS_CLINICA = ['/e/', '/verificacoes', '/importar', '/configuracoes'];
+const ROTAS_CLINICA = ['/e/', '/verificacoes', '/importar', '/analise-critica', '/configuracoes'];
 
 const dentro = (caminho, base) => caminho === base || caminho.startsWith(`${base}/`);
 
